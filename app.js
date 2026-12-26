@@ -25,28 +25,64 @@ if ('speechSynthesis' in window) {
   loadVoices();
   speechSynthesis.onvoiceschanged = loadVoices;
 }
-function pickVoice(lang) {
-  const list = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
-  return list.find((v) => /google/i.test(v.name)) || list.find((v) => v.localService) || list[0];
+// Chrome (notably on ChromeOS) can deliver the voice list late.
+async function voicesReady() {
+  for (let i = 0; i < 15 && !voices.length; i++) { await wait(100); loadVoices(); }
 }
-function say(text, lang = 'fr') {
+// Best voice first: right country, then on-device (works offline), then Google's network voices.
+function rankVoices(lang) {
+  const exact = lang === 'fr' ? 'fr-fr' : 'nl-nl';
+  const code = (v) => v.lang.replace('_', '-').toLowerCase();
+  const score = (v) => (code(v) === exact ? 4 : 0) + (v.localService ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
+  return voices.filter((v) => code(v).startsWith(lang)).sort((a, b) => score(b) - score(a));
+}
+
+let speechRun = 0; // bumped by hush(), so a cancelled sentence is never retried
+let speechBroken = false; // every voice failed: try only one per sentence, so lessons keep moving
+let current = null; // keeps the utterance referenced: Chrome drops its events otherwise
+
+// Speaks with one voice; resolves to 'ok', 'cancelled' or the reason it failed.
+function speakWith(text, lang, voice) {
   return new Promise((resolve) => {
-    if (!('speechSynthesis' in window)) return resolve();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === 'fr' ? 'fr-FR' : 'nl-NL';
-    const v = pickVoice(lang);
-    if (v) u.voice = v;
+    current = u;
+    u.lang = voice ? voice.lang : (lang === 'fr' ? 'fr-FR' : 'nl-NL');
+    if (voice) u.voice = voice;
     u.rate = lang === 'fr' ? 0.8 : 0.95;
     u.pitch = 1.1;
-    let done = false;
-    const finish = () => { if (!done) { done = true; resolve(); } };
-    u.onend = finish;
-    u.onerror = finish;
+    let started = false;
+    let settled = false;
+    const settle = (result) => { if (!settled) { settled = true; resolve(result); } };
+    u.onstart = () => { started = true; };
+    u.onend = () => settle(started ? 'ok' : 'niet gestart');
+    u.onerror = (e) => settle(['canceled', 'interrupted'].includes(e.error) ? 'cancelled' : e.error || 'fout');
+    speechSynthesis.resume();
     speechSynthesis.speak(u);
-    setTimeout(finish, 5000 + text.length * 120); // Chrome sometimes never fires onend
+    setTimeout(() => { if (!started) settle('geen reactie'); }, 3000);
+    setTimeout(() => settle('ok'), 5000 + text.length * 120); // Chrome sometimes never fires onend
   });
 }
-function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+// Tries up to three voices, then the browser default. Returns what happened, for the test screen.
+async function say(text, lang = 'fr') {
+  if (!('speechSynthesis' in window)) return { ok: false, log: ['deze browser kan niet spreken'] };
+  const run = speechRun;
+  await voicesReady();
+  await wait(60); // speaking right after cancel() can be swallowed
+  const log = [];
+  for (const voice of speechBroken ? [null] : [...rankVoices(lang).slice(0, 3), null]) {
+    if (run !== speechRun) return { ok: false, log };
+    const result = await speakWith(text, lang, voice);
+    log.push(`${voice ? voice.name : 'standaardstem'}: ${result}`);
+    if (result === 'ok') { speechBroken = false; return { ok: true, log }; }
+    if (result === 'cancelled' || run !== speechRun) return { ok: false, log };
+    speechSynthesis.cancel();
+    await wait(60);
+  }
+  speechBroken = true;
+  return { ok: false, log };
+}
+function hush() { speechRun++; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- little sound effects (no audio files needed) ----------
@@ -54,6 +90,7 @@ let audioCtx;
 function chime(good) {
   try {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
     const notes = good ? [523, 659, 784, 1047] : [330, 262];
     notes.forEach((f, i) => {
       const o = audioCtx.createOscillator();
@@ -180,6 +217,8 @@ function renderSettings() {
         : 'Deze browser ondersteunt geen spraakherkenning. Gebruik Chrome voor de microfoon.'}</small>
       <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
          <button class="text-btn" id="reset">Sterren wissen</button></p>
+      <p><button class="text-btn" id="check">🩺 Test geluid en microfoon</button></p>
+      <pre id="report" role="status" style="white-space:pre-wrap;text-align:left"></pre>
       <p><button class="text-btn" id="back">⬅️ Terug</button></p>
     </div></div>`);
   panel.querySelector('#mic').onchange = (e) => { store.data.settings.mic = e.target.checked; store.save(); };
@@ -187,8 +226,36 @@ function renderSettings() {
   panel.querySelector('#reset').onclick = () => {
     if (confirm('Alle sterren wissen?')) { store.data.stars = {}; store.save(); }
   };
+  panel.querySelector('#check').onclick = (e) => runCheck(e.currentTarget, panel.querySelector('#report'));
   panel.querySelector('#back').onclick = renderHome;
   app.append(panel);
+}
+
+// Shows on screen why sound or microphone fails, so a parent can pass it on.
+async function runCheck(button, report) {
+  const t = token;
+  const add = (line) => { report.textContent += line + '\n'; };
+  button.disabled = true;
+  report.textContent = '';
+  hush();
+  chime(true);
+  await wait(900);
+  add(`Tonen: ${audioCtx ? audioCtx.state : 'niet beschikbaar'} (hoorde je vier tonen?)`);
+  for (const [lang, name, text] of [['nl', 'Nederlands', 'Hallo, hoor je mij?'], ['fr', 'Frans', 'Bonjour!']]) {
+    speechBroken = false;
+    const { ok, log } = await say(text, lang);
+    if (!alive(t)) return;
+    add(`${name}: ${ok ? 'afgespeeld' : 'MISLUKT'} (${rankVoices(lang).length} stemmen)\n  ${log.join('\n  ')}`);
+  }
+  if (!SR) add('Microfoon: deze browser heeft geen spraakherkenning');
+  else {
+    add('Microfoon: zeg nu "bonjour"...');
+    const { heard, error } = await listen();
+    if (!alive(t)) return;
+    add(`  verstaan: ${heard[0] || 'niets'}${error ? ` (fout: ${error})` : ''}`);
+  }
+  add(`Browser: ${navigator.userAgent}`);
+  button.disabled = false;
 }
 
 // ---------- lesson ----------
