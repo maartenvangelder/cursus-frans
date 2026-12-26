@@ -32,15 +32,30 @@ Elk woord heeft per kind een niveau van 0 (nieuw) tot 5.
 | Komt terug na | 0 dagen | 1 dag | 3 dagen | 7 dagen | 14 dagen |
 
 - **Goed** is een niveau omhoog, maar alleen als het woord aan de beurt was. Tien keer achter elkaar oefenen is geen onthouden.
-- **Fout** is terug naar niveau 1. Het woord komt in dezelfde ronde nog eens langs.
-- Alleen het eerste antwoord op een woord telt in een ronde.
+- **Fout** is terug naar niveau 1. Het woord komt 2 tot 3 vragen later terug, tot het twee keer achter elkaar goed gaat, met een
+  maximum van 5 keer per ronde. Morgen is er weer een dag.
+- **Moeilijkheid**: elk woord heeft per kind een score van 2,5 (makkelijk) tot 1,3 (lastig), zoals bij SM-2. Fout is 0,3 eraf, goed is
+  0,1 erbij. Een lastig woord komt eerder terug: op niveau 5 na 7 of 8 dagen in plaats van 14.
+- Alleen het eerste antwoord op een woord kan in een ronde een niveau verhogen; latere antwoorden tellen voor de reeks.
 - **De microfoon telt nooit als fout.** Spraakherkenning verstaat kinderstemmen en korte woorden slecht. Alleen fouten bij herkennen
   en kiezen verlagen een niveau. Na hooguit twee pogingen volgt "Goed geprobeerd!", klinkt het woord nog een keer en gaat de les door.
   De app laat zien wat ze hoorde, zodat een ouder merkt of het aan de microfoon ligt.
 - **Soepel beoordelen** is de standaard: de app vergelijkt klanken in plaats van letters (`matching.js`) en één passend alternatief is
   genoeg. Alleen een ander woord uit dezelfde les telt niet. Ouders kunnen het strenger zetten, of uit.
-- **Herhalen met Coco** geeft 8 tot 12 vragen (minder als er nog geen 8 woorden geleerd zijn): eerst wat aan de beurt is, aangevuld met
-  de zwakste woorden. Niveau 1 is luisteren, vanaf niveau 2 komt zelf zeggen erbij en vanaf niveau 3 lezen.
+- **Herhalen met Coco** geeft 8 tot 12 beurten: eerst wat aan de beurt is met het lastigste voorop, aangevuld met de zwakste woorden.
+  Niveau 1 is luisteren, vanaf niveau 2 komt zelf zeggen erbij en vanaf niveau 3 lezen.
+
+## Spelletjes
+
+| Spel | Wat het kind doet | Telt mee |
+| --- | --- | --- |
+| Ballonnen | De ballon prikken met het woord dat klinkt; vanaf niveau 3 staat het Franse woord erin | Ja |
+| Coco voeren | Het juiste ding naar Coco slepen, of erop tikken | Ja |
+| Snel-snel | Ja of nee: klopt dit plaatje? | Alleen een fout, want goed gokken is de helft van de keren raak |
+| Memory | Frans woord bij plaatje | Nee, een misser gaat over plaatsen onthouden, niet over Frans |
+
+Geen enkel spel heeft een klok. Een lastig woord is een **schatje**: drie keer achter elkaar goed en het wordt een sticker in het stickerboek.
+Een sticker raakt een kind nooit kwijt. Ouders zien onder ⚙️ per kind de lastigste woorden.
 
 ## Sterren en volgorde
 

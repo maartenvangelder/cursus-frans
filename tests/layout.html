@@ -104,7 +104,8 @@ function checkText(where, doc, selector) {
 function checkScreens(where, w) {
   const doc = w.document;
   w.eval(`store.data.profiles = ['Maximiliaan-Wim', 'WWWWWWWWWWWWWW', 'Bo'].map((n, i) => Progress.newProfile(n.slice(0, 14), ['🐱', '🦊', '🐼'][i])); store.save = () => {}; store.legacy = { stars: {} }; profile = store.data.profiles[1]; profile.days = [1, 2]`);
-  for (const [name, draw] of [['kiezen wie', 'renderProfiles()'], ['nieuw profiel', 'renderNewProfile()'], ['instellingen', 'renderSettings()'],
+  w.eval("LESSONS.flatMap((l) => l.words).slice(-30).forEach((x, i) => { Progress.answer(profile, x.fr, false, 1); if (i % 2) for (let n = 0; n < 3; n++) Progress.answer(profile, x.fr, true, 1); })");
+  for (const [name, draw] of [['stickerboek', 'renderStickers()'], ['kiezen wie', 'renderProfiles()'], ['nieuw profiel', 'renderNewProfile()'], ['instellingen', 'renderSettings()'],
     ['begin, dicht', 'renderHome()'], ['begin, open', 'LESSONS.forEach((l) => Progress.finishLesson(profile, l, 1)); renderHome()'], ['begin, groot', 'Object.values(profile.words).forEach((x) => { x.level = 5; }); renderHome()']]) {
     w.eval(draw);
     const at = `${where} (${name})`;
@@ -113,7 +114,7 @@ function checkScreens(where, w) {
     const home = doc.querySelector('.home');
     if (home && home.scrollWidth > home.clientWidth) failures.push(`${at}: te breed`);
     if (home && home.clientHeight < 120) failures.push(`${at}: maar ${home.clientHeight}px over voor de lessen`);
-    checkText(at, doc, '.lesson-tile, .review, .profile, .who-btn');
+    checkText(at, doc, '.lesson-tile, .review, .profile, .who-btn, .sticker, .overview');
   }
 }
 // Sentences are the widest texts: phrases with Coco's question, story lines, reading and story questions.
@@ -126,10 +127,11 @@ function checkSentences(where, w, height) {
     const at = `${where} (${name}: ${step.word.fr})`;
     checkStage(at, doc);
     checkTargets(at, doc);
-    checkText(at, doc, '.card, .written, .bubble');
+    checkText(at, doc, '.card, .written, .bubble, .choice');
     const stage = doc.querySelector('.stage');
     if (height >= 640 && stage.scrollHeight > stage.clientHeight) failures.push(`${at}: ${stage.scrollHeight - stage.clientHeight}px buiten beeld`);
   };
+  const random = w.Math.random;
   w.eval('mic.off = null');
   for (const l of lessons) {
     for (const word of l.phrases) draw({ type: 'phrase', word }, 'stepSpeak', 'zin');
@@ -138,6 +140,23 @@ function checkSentences(where, w, height) {
       draw({ type: 'recall', word }, 'stepSpeak', 'zelf zeggen');
     }
   }
+  w.Math.random = () => 0.7;
+  for (const l of lessons) {
+    for (const word of l.words) {
+      for (const words of [true, false]) draw({ type: 'pick', word, options: 4, game: 'balloons', words }, 'stepPick', 'ballonnen');
+      if (l.give) draw({ type: 'pick', word, options: 4, game: 'feed' }, 'stepPick', 'voeren');
+      draw({ type: 'yesno', word }, 'stepYesNo', 'ja of nee');
+    }
+    for (const words of [l.words.slice(0, 4), l.words.slice(-4)]) {
+      const r = { steps: [{ type: 'memory', word: words[0], words }], i: 0 };
+      w.stepMemory(r, words[0], w.shell(r), -1);
+      const cards = [...doc.querySelectorAll('.memory-card')];
+      for (const c of cards) { c.click(); checkText(`${where} (memory: ${l.title})`, doc, '.memory-card.open'); }
+      checkStage(`${where} (memory)`, doc);
+      checkTargets(`${where} (memory)`, doc);
+    }
+  }
+  w.Math.random = random;
   for (const world of w.eval('WORLDS').filter((x) => x.story)) {
     for (const word of world.story.lines) draw({ type: 'line', word }, 'stepIntro', 'verhaal');
     for (const word of world.story.questions) draw({ type: 'question', word }, 'stepQuestion', 'vraag');

@@ -6,7 +6,8 @@ Bijna alles werkt met plaatjes en gesproken uitleg; alleen bij woorden die een k
 ## Hoe het werkt
 
 - **Lessen** van 4 tot 6 woorden, in werelden. Elke les loopt van ontdekken naar herkennen, zeggen, een zinnetje en een mix met oude woorden.
-- **Herhalen met Coco**: woorden komen terug na 0, 1, 3, 7 en 14 dagen, eerder als het fout ging.
+- **Herhalen met Coco**: korte spelletjes met woorden die terugkomen na 0, 1, 3, 7 en 14 dagen. Lastige woorden komen vaker
+  terug en leveren een sticker op.
 - **Spelers**: elk kind een eigen naam, dier en voortgang, alleen op het apparaat zelf (localStorage).
 - **Microfoon**: een uitspraak die er een beetje op lijkt, telt al. Een kind loopt nooit vast.
 

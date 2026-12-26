@@ -341,9 +341,16 @@ function renderHome() {
   const learned = Progress.learnedWords(profile, LESSONS).length;
   const due = Progress.dueWords(profile, LESSONS, today()).length;
   const review = el(`<button class="review" ${learned ? '' : 'disabled'}><span class="big">🔁</span><span><strong>Herhalen met Coco</strong><br>${
-    !learned ? 'Doe eerst een les' : due ? `${plural(due, 'woord wil', 'woorden willen')} je weer zien` : 'Alles is bij! Oefenen mag altijd'}</span></button>`);
+    !learned ? 'Doe eerst een les' : due > 10 ? 'Er willen woorden je weer zien' : due ? `${plural(due, 'woord wil', 'woorden willen')} je weer zien` : 'Alles is bij! Oefenen mag altijd'}</span></button>`);
   review.onclick = startReview;
   main.append(review);
+  const treasures = Progress.treasures(profile).length;
+  if (treasures || profile.stickers.length) {
+    const book = el(`<button class="review book"><span class="big">📒</span><span><strong>Stickerboek</strong><br>${plural(profile.stickers.length, 'sticker', 'stickers')}${
+      treasures ? `, ${plural(treasures, 'schatje', 'schatjes')} 💎 te verdienen` : ''}</span></button>`);
+    book.onclick = renderStickers;
+    main.append(book);
+  }
   if (profile.days.length) main.append(el(`<p class="days">🌱 Al ${plural(profile.days.length, 'dag', 'dagen')} geoefend</p>`));
 
   for (const world of WORLDS) {
@@ -375,6 +382,27 @@ function renderHome() {
 const storyOpen = (world) => world.lessons.every((id) => profile.lessons[id]);
 
 // ---------- settings (for parents) ----------
+// For parents: which words are hard for this child, and a way to start over.
+function overview(p) {
+  const words = Progress.hardest(p);
+  const box = el(`<section class="overview"><h2></h2>${words.length ? `<table><thead><tr><th scope="col">Lastigste woorden</th><th scope="col">Goed</th><th scope="col">Fout</th></tr></thead>
+      <tbody></tbody></table>` : '<p><small>Nog geen lastige woorden.</small></p>'}<p><button class="text-btn">Voortgang wissen</button></p></section>`);
+  box.querySelector('h2').textContent = `${p.animal} ${p.name}`;
+  for (const w of words) {
+    const row = el('<table><tr><th scope="row" lang="fr"></th><td></td><td></td></tr></table>').querySelector('tr');
+    [w.fr, w.right, w.wrong].forEach((value, i) => { row.children[i].textContent = value; });
+    box.querySelector('tbody').append(row);
+  }
+  const button = box.querySelector('button');
+  button.setAttribute('aria-label', `Voortgang wissen van ${p.name}`);
+  button.onclick = () => {
+    if (!confirm(`Alle sterren, stickers en woorden van ${p.name} wissen? Dit kan niet terug.`)) return;
+    Progress.resetProgress(p);
+    store.save();
+    renderSettings();
+  };
+  return box;
+}
 const JUDGE = [['soft', 'Soepel (aanbevolen)'], ['normal', 'Normaal'], ['strict', 'Streng'], ['off', 'Uit, zonder microfoon']];
 function renderSettings() {
   clearScreen();
@@ -399,6 +427,7 @@ function renderSettings() {
         <span lang="fr"><span class="article f">la, une</span></span> is vrouwelijk.</small></p>
       <p><small>Sterren: 1 = les gedaan, 2 en 3 = de woorden ook na een paar dagen nog weten. Dat gaat via "Herhalen met Coco".
         De voortgang staat alleen op dit apparaat; wie de browsergegevens wist, wist ook de sterren.</small></p>
+      <div id="overview"></div>
       ${profile ? '<p><button class="text-btn" id="rename">Naam wijzigen</button><button class="text-btn" id="reset">Deze speler verwijderen</button></p>' : ''}
       <p><button class="text-btn" id="check">🩺 Test geluid en microfoon</button></p>
       <pre id="report" role="status" style="white-space:pre-wrap;text-align:left"></pre>
@@ -412,6 +441,7 @@ function renderSettings() {
     }
   });
   panel.querySelector('#test').onclick = () => say('Bonjour! Je suis Coco la grenouille.');
+  store.data.profiles.forEach((p) => panel.querySelector('#overview').append(overview(p)));
   panel.querySelector('#all-open').onchange = (e) => { store.data.settings.allOpen = e.target.checked; store.save(); };
   if (profile) {
     panel.querySelector('#rename').onclick = () => {
@@ -479,9 +509,26 @@ function buildLesson(lesson) {
   ]));
   return steps;
 }
-const reviewStep = (word, form) => (form === 'recall' ? { type: 'recall', word } : { type: 'pick', word, options: 4, read: form === 'read' });
+function reviewStep(word, form) {
+  if (form === 'recall') return { type: 'recall', word };
+  const lesson = LESSONS.find((l) => l.words.includes(word));
+  const known = profile && Progress.levelOf(profile, word.fr) >= 3;
+  const step = { type: 'pick', word, options: 4, read: form === 'read' };
+  if (form === 'feed' && lesson.give) step.game = 'feed';
+  else if (form === 'balloons' || form === 'feed') Object.assign(step, { game: 'balloons', words: known });
+  return step;
+}
+// A review is a string of small games. Yes-or-no warms up the hardest word, memory is a break halfway.
+function buildReview(round) {
+  const steps = round.map(({ word, form }) => reviewStep(word, form));
+  if (steps.length < 3) return steps;
+  const [first, ...rest] = steps;
+  rest.splice(2, 0, first);
+  rest.splice(Math.ceil(rest.length / 2) + 1, 0, { type: 'memory', word: round[0].word, words: shuffle(round.map((x) => x.word)).slice(0, 4) });
+  return [{ type: 'yesno', word: round[0].word }, ...rest];
+}
 
-const newRun = (kind, steps, extra) => ({ kind, steps, i: 0, seen: new Set(), grown: 0, again: {}, ...extra });
+const newRun = (kind, steps, extra) => ({ kind, steps, i: 0, seen: new Set(), grown: 0, need: {}, turns: {}, found: [], ...extra });
 function startLesson(lesson) {
   say(lesson.title, 'nl');
   renderStep(newRun('lesson', buildLesson(lesson), { lesson }));
@@ -489,7 +536,7 @@ function startLesson(lesson) {
 function startReview() {
   const round = Progress.reviewRound(profile, LESSONS, today());
   say('We gaan herhalen!', 'nl');
-  renderStep(newRun('review', round.map(({ word, form }) => reviewStep(word, form))));
+  renderStep(newRun('review', buildReview(round)));
 }
 function startStory(world) {
   say(world.story.title, 'nl');
@@ -499,21 +546,28 @@ function startStory(world) {
   ], { world }));
 }
 
-// Only the first answer to a word in a round counts for its level.
+// Only the first answer to a word in a round can raise its level; later ones count for the streak.
 function record(run, word, right) {
-  if (!profile || !run.seen || run.seen.has(word.fr)) return;
+  if (!profile || !run.seen) return;
+  const again = run.seen.has(word.fr);
   run.seen.add(word.fr);
   const before = Progress.levelOf(profile, word.fr);
-  if (Progress.answer(profile, word.fr, right, today()) > before) run.grown++;
+  const stickers = profile.stickers.length;
+  if (Progress.answer(profile, word.fr, right, today(), { again }) > before) run.grown++;
+  if (profile.stickers.length > stickers) run.found.push(word);
   const lesson = LESSONS.find((l) => l.words.includes(word));
   if (lesson) Progress.updateStars(profile, lesson);
   store.save();
 }
-// A missed word comes back a few questions later, at most twice.
-function comeBack(run, word) {
-  if (!run.again || (run.again[word.fr] || 0) >= 2) return;
-  run.again[word.fr] = (run.again[word.fr] || 0) + 1;
-  run.steps.splice(Math.min(run.i + 3, run.steps.length), 0, { type: 'pick', word, options: 3 });
+// A missed word comes back a few questions later, until it went right twice in a row. Never more than 5 times: tomorrow is another day.
+function comeBack(run, word, right) {
+  if (!run.need) return;
+  if (!right) run.need[word.fr] = 2;
+  else if (run.need[word.fr]) run.need[word.fr]--;
+  if (!run.need[word.fr] || (run.turns[word.fr] || 0) >= 5) return;
+  run.turns[word.fr] = (run.turns[word.fr] || 0) + 1;
+  const step = { ...reviewStep(word, run.turns[word.fr] % 2 ? 'feed' : 'listen'), options: 3, words: false };
+  run.steps.splice(Math.min(run.i + 3, run.steps.length), 0, step);
 }
 // Wrong options come from the word's own lesson: those pictures are known to differ clearly.
 const lessonOf = (run, word) => LESSONS.find((l) => l.words.includes(word)) || run.lesson;
@@ -540,6 +594,7 @@ function next(run) {
 
 const STEPS = {
   intro: (...a) => stepIntro(...a), line: (...a) => stepIntro(...a), pick: (...a) => stepPick(...a), question: (...a) => stepQuestion(...a),
+  yesno: (...a) => stepYesNo(...a), memory: (...a) => stepMemory(...a),
   speak: (...a) => stepSpeak(...a), phrase: (...a) => stepSpeak(...a), recall: (...a) => stepSpeak(...a),
 };
 function renderStep(run) {
@@ -618,7 +673,7 @@ function stepSpeak(run, word, stage, t) {
   };
 
   const success = async () => {
-    if (recall) { showAnswer(); record(run, word, true); }
+    if (recall) { showAnswer(); record(run, word, true); comeBack(run, word, true); }
     action.disabled = true;
     replay.disabled = true;
     skip.hidden = true;
@@ -641,7 +696,7 @@ function stepSpeak(run, word, stage, t) {
     const known = el('<button class="text-btn main">👍 Wist ik</button>');
     const unknown = el('<button class="text-btn main">🔁 Nog niet</button>');
     known.onclick = () => { hush(); record(run, word, true); chime(true); next(run); };
-    unknown.onclick = () => { hush(); comeBack(run, word); next(run); };
+    unknown.onclick = () => { hush(); comeBack(run, word, false); next(run); };
     row.append(known, unknown);
     await model();
     if (alive(t)) await say('Had je het goed?', 'nl');
@@ -689,7 +744,7 @@ function stepSpeak(run, word, stage, t) {
         action.disabled = true;
         skip.hidden = true;
         hint.textContent = 'Goed geprobeerd! 👍';
-        if (recall) { showAnswer(); comeBack(run, word); }
+        if (recall) { showAnswer(); comeBack(run, word, false); }
         await say('Goed geprobeerd!', 'nl');
         if (!alive(t)) return;
         await model();
@@ -735,16 +790,19 @@ function stepSpeak(run, word, stage, t) {
   })();
 }
 
-// 2. Recognise: hear (or read) the French and choose the picture.
+// 2. Recognise: hear (or read) the French and choose the picture. Two games work the same way:
+// balloons to pop (with the written word once it is well known) and things to give to Coco, by tapping or dragging.
 function stepPick(run, word, stage, t) {
   const step = run.steps[run.i] || {};
   const read = !!step.read;
-  const prompt = lessonOf(run, word).prompt || 'Waar is';
+  const { game } = step;
+  const prompt = { balloons: 'Prik de ballon met', feed: 'Geef Coco' }[game] || lessonOf(run, word).prompt || 'Waar is';
   let wrong = false;
   const options = shuffle([word, ...shuffle(siblings(run, word)).slice(0, (step.options || 3) - 1)]);
-  const hint = el(`<div class="hint" role="status">${read ? 'Lees het woord. Welk plaatje hoort erbij? 👀' : `${prompt}...? 👂`}</div>`);
+  const hint = el(`<div class="hint" role="status">${read ? 'Lees het woord. Welk plaatje hoort erbij? 👀' : game ? `${prompt}... 👂` : `${prompt}...? 👂`}</div>`);
   const text = el(`<div class="written" ${read ? '' : 'hidden'}><div class="word" lang="fr">${frenchHtml(word)}</div></div>`);
-  const choices = el('<div class="choices"></div>');
+  const choices = el(`<div class="choices ${game || ''}"></div>`);
+  const coco = game === 'feed' ? el('<div class="hungry" role="img" aria-label="Coco">🐸</div>') : null;
   const row = el(`<div class="row"><button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
       <button class="big-btn small" aria-label="Laat het woord zien" ${read ? 'hidden' : ''}>👀</button></div>`);
   const [replay, show] = row.querySelectorAll('button');
@@ -760,14 +818,15 @@ function stepPick(run, word, stage, t) {
     locked = false;
   };
   for (const opt of options) {
-    const b = el(`<button class="choice" aria-label="${opt.nl}">${pictureHtml(opt.emoji)}</button>`);
-    b.onclick = async () => {
+    const b = step.words ? el(`<button class="choice"><span class="label" lang="fr">${opt.fr}</span></button>`)
+      : el(`<button class="choice" aria-label="${opt.nl}">${pictureHtml(opt.emoji)}</button>`);
+    const choose = async () => {
       if (locked) return;
       locked = true;
       if (opt === word) {
-        record(run, word, !wrong);
-        if (wrong) comeBack(run, word);
+        if (!wrong) { record(run, word, true); comeBack(run, word, true); }
         b.classList.add('right');
+        if (coco) coco.classList.add('happy');
         chime(true);
         text.hidden = false;
         hint.textContent = praise() + ' 🎉';
@@ -777,6 +836,7 @@ function stepPick(run, word, stage, t) {
         await say(hint.textContent.replace(' 🎉', ''), 'nl');
         if (alive(t)) next(run);
       } else {
+        if (!wrong) { record(run, word, false); comeBack(run, word, false); }
         wrong = true;
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
         chime(false);
@@ -788,16 +848,144 @@ function stepPick(run, word, stage, t) {
         locked = false;
       }
     };
+    b.onclick = choose;
+    if (coco) makeDraggable(b, coco, choose);
     choices.append(b);
   }
   replay.onclick = async () => { locked = false; await ask(); };
-  stage.append(hint, text, choices, row);
+  stage.append(hint, text, ...(coco ? [coco] : []), choices, row);
   if (read) {
     locked = false;
     say('Welk plaatje hoort bij dit woord?', 'nl');
   } else {
     wait(300).then(() => alive(t) && ask());
   }
+}
+
+// Dragging is an extra: a plain tap or the keyboard does the same (WCAG 2.5.7).
+function makeDraggable(item, target, drop) {
+  let from = null;
+  let moved = false;
+  item.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; moved = false; item.setPointerCapture?.(e.pointerId); };
+  item.onpointermove = (e) => {
+    if (!from) return;
+    const x = e.clientX - from.x;
+    const y = e.clientY - from.y;
+    if (Math.hypot(x, y) > 10) moved = true;
+    if (moved) item.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const release = (e) => {
+    if (!from) return;
+    from = null;
+    setTimeout(() => { moved = false; }, 50); // after the click of this drag, before a next tap or key
+    item.style.transform = '';
+    const r = target.getBoundingClientRect();
+    if (moved && e.type === 'pointerup' && e.clientX > r.left - 20 && e.clientX < r.right + 20 && e.clientY > r.top - 20 && e.clientY < r.bottom + 20) drop();
+  };
+  item.onpointerup = item.onpointercancel = release;
+  // The click that follows a drag must not count as a tap.
+  item.addEventListener('click', (e) => { if (moved) { moved = false; e.stopImmediatePropagation(); } }, true);
+}
+
+// Quick game: is this picture the word you hear? Half of it is luck, so a right answer does not count, only a wrong one.
+function stepYesNo(run, word, stage, t) {
+  const shown = Math.random() < 0.5 ? word : shuffle(siblings(run, word))[0];
+  const hint = el('<div class="hint" role="status">Klopt dit? 🤔</div>');
+  const card = el(`<div class="card"><div class="pic" role="img" aria-label="${shown.nl}">${pictureHtml(shown.emoji)}</div>${wordHtml(word)}</div>`);
+  const row = el(`<div class="row"><button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
+      <button class="text-btn main">👍 Ja</button><button class="text-btn main">👎 Nee</button></div>`);
+  const [replay, yes, no] = row.querySelectorAll('button');
+  replay.onclick = () => { hush(); say(word.fr); };
+  const reply = async (saidYes) => {
+    yes.disabled = no.disabled = true;
+    hush();
+    const right = saidYes === (shown === word);
+    chime(right);
+    if (!right) { record(run, word, false); comeBack(run, word, false); }
+    hint.textContent = `${right ? `${praise()} 🎉` : 'Kijk eens 🙂'} Dit is ${shown.nl}.`;
+    card.querySelector('.word').innerHTML = frenchHtml(shown);
+    card.querySelector('.sound').textContent = shown.sound;
+    await say(shown.fr);
+    if (!alive(t)) return;
+    await wait(400);
+    if (alive(t)) next(run);
+  };
+  yes.onclick = () => reply(true);
+  no.onclick = () => reply(false);
+  stage.append(hint, card, row);
+  wait(300).then(async () => {
+    if (!alive(t)) return;
+    hush();
+    await say('Is dit', 'nl');
+    if (alive(t)) say(word.fr);
+  });
+}
+
+// Memory: the French word goes with its picture. No clock; a miss is about places, not French, so nothing is recorded.
+function stepMemory(run, word, stage, t) {
+  const { words } = run.steps[run.i];
+  const hint = el('<div class="hint" role="status">Memory: zoek het woord bij het plaatje</div>');
+  const grid = el('<div class="memory"></div>');
+  const cards = shuffle(words.flatMap((w) => [{ w, text: true }, { w }]));
+  let open = [];
+  let left = words.length;
+  const cover = (c) => { c.b.className = 'memory-card'; c.b.innerHTML = '🐸'; c.b.setAttribute('aria-label', `Kaart ${c.nr}, dicht`); };
+  cards.forEach((c, i) => {
+    c.nr = i + 1;
+    c.b = el('<button></button>');
+    cover(c);
+    c.b.onclick = async () => {
+      if (c.found || open.includes(c)) return;
+      if (open.length === 2) { open.forEach(cover); open = []; } // two wrong cards stay open until the next tap
+      open.push(c);
+      c.b.className = 'memory-card open';
+      c.b.innerHTML = c.text ? `<span class="label" lang="fr">${frenchHtml(c.w)}</span>` : pictureHtml(c.w.emoji);
+      c.b.setAttribute('aria-label', `Kaart ${c.nr}: ${c.text ? c.w.fr : `plaatje van ${c.w.nl}`}`);
+      hush();
+      const pair = open.length === 2 && open[0].w === open[1].w;
+      if (pair) {
+        open.forEach((x) => { x.found = true; x.b.classList.add('found'); });
+        open = [];
+        left--;
+        chime(true);
+        hint.textContent = `${praise()} ${c.w.fr} is ${c.w.nl} 🎉`;
+      } else if (open.length === 2) hint.textContent = 'Die horen niet bij elkaar. Draai maar verder 🙂';
+      if (c.text || pair) await say(c.w.fr);
+      if (alive(t) && !left && pair) { await wait(500); if (alive(t)) next(run); }
+    };
+    grid.append(c.b);
+  });
+  stage.append(hint, grid);
+  wait(300).then(() => { if (alive(t)) { hush(); say('Zoek het woord bij het plaatje.', 'nl'); } });
+}
+
+// ---------- sticker book ----------
+// Difficult words are treasures: three times right in a row turns one into a sticker.
+function renderStickers() {
+  clearScreen();
+  const find = (fr) => LESSONS.flatMap((l) => l.words).find((w) => w.fr === fr);
+  const stage = el(`<div class="stage"><h1 class="title">📒 Stickerboek</h1><div class="stickers"></div>
+      <div class="hunt"></div><div class="row"><button class="big-btn go" aria-label="Naar huis">🏠</button></div></div>`);
+  const book = stage.querySelector('.stickers');
+  for (const word of profile.stickers.map(find).filter(Boolean)) {
+    const b = el(`<button class="sticker">${pictureHtml(word.emoji)}<span class="label" lang="fr">${word.fr}</span></button>`);
+    b.onclick = () => { hush(); say(word.fr); };
+    book.append(b);
+  }
+  const hunt = stage.querySelector('.hunt');
+  const open = Progress.treasures(profile).map(find).filter(Boolean);
+  if (!profile.stickers.length) book.append(el('<p class="note">Nog geen stickers. Lastige woorden zijn schatjes: heb je er een 3 keer achter elkaar goed, dan wordt het een sticker.</p>'));
+  if (open.length) {
+    hunt.append(el('<h2>💎 Schatjes om te verdienen</h2>'));
+    const list = el('<ul></ul>');
+    for (const word of open) {
+      const { streak } = profile.words[word.fr];
+      list.append(el(`<li><span class="mini">${word.emoji}</span> <span lang="fr">${word.fr}</span> <span role="img" aria-label="${streak} van 3 goed">${'🟢'.repeat(streak)}${'⚪'.repeat(3 - streak)}</span></li>`));
+    }
+    hunt.append(list);
+  }
+  stage.querySelector('.go').onclick = renderHome;
+  app.append(stage);
 }
 
 // A question about the story, in Dutch, answered with a picture; the French line gives the answer.
@@ -853,6 +1041,7 @@ function renderDone(run) {
       ${run.kind === 'lesson' ? `<div class="done-stars pop">${starsHtml(stars)}</div>` : ''}
       <div class="hint" role="status">${title}</div>
       <p class="note">${message}</p>
+      ${run.found?.length ? `<div class="found-stickers pop"><strong>Nieuwe sticker!</strong> ${run.found.map((w) => `<span class="mini">${w.emoji}</span>`).join(' ')}</div>` : ''}
       <div class="row">
         <button class="big-btn" aria-label="Nog een keer">🔁</button>
         <button class="big-btn go" aria-label="Naar huis">🏠</button>

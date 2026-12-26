@@ -48,7 +48,8 @@ async function newPlayer(name, animal, takeover) {
   await press('Spelen!');
 }
 // Follows a round to its end. pick(step, answer card, cards) chooses; default is always right.
-async function play(choose = (step, right) => right, judge = () => '👍') {
+const games = new Set();
+async function play(choose = (step, right) => right, judge = () => '👍', yes = (right) => right) {
   const seen = [];
   let last = null;
   for (let n = 0; n < 80 && !finished(); n++) {
@@ -56,11 +57,28 @@ async function play(choose = (step, right) => right, judge = () => '👍') {
     if (finished()) break;
     if (!stage) throw new Error(`blijft staan na ${seen.join(' ')}`);
     last = stage;
-    if (q('.choice')) {
+    const now = w.testRun.steps[w.testRun.i];
+    if (now.type === 'memory') {
+      seen.push('memory');
+      const cards = [...d.querySelectorAll('.memory-card')];
+      const face = (c) => { c.click(); return c.querySelector('.label')?.textContent || now.words.find((x) => x.emoji === c.textContent)?.fr; };
+      const faces = [];
+      for (const c of cards) { faces.push(face(c)); await sleep(3); }
+      ok(cards.length === now.words.length * 2, 'memory: verkeerd aantal kaarten');
+      for (const x of now.words) for (const c of cards.filter((_, i) => faces[i] === x.fr)) if (!c.classList.contains('found') && !c.classList.contains('open')) { c.click(); await sleep(3); }
+      for (const c of cards) if (!c.classList.contains('found') && c.isConnected && w.testRun.steps[w.testRun.i] === now) ok(false, 'memory: paar blijft dicht');
+      await until(() => finished() || q('.stage') !== stage);
+    } else if (now.type === 'yesno') {
+      seen.push('yesno');
+      const same = q('.card .pic').textContent === now.word.emoji;
+      await press(yes(same) ? '👍' : '👎');
+    } else if (q('.choice')) {
+      ok(!now.game || q(`.choices.${now.game}`), 'spelvorm ontbreekt');
+      games.add(now.game || 'gewoon');
       seen.push(q('.written:not([hidden])') ? 'read' : `pick${d.querySelectorAll('.choice').length}`);
       const wanted = w.testRun.steps[w.testRun.i].word;
       const cards = [...d.querySelectorAll('.choice')];
-      const right = cards.find((c) => c.textContent === (wanted.answer || wanted.emoji));
+      const right = cards.find((c) => c.textContent === (now.words ? wanted.fr : wanted.answer || wanted.emoji));
       if (!right) throw new Error('goede plaatje ontbreekt');
       const first = choose(wanted, right, cards);
       await sleep(30);
@@ -118,13 +136,60 @@ async function runAll() {
   let missed = null;
   await press('🔁');
   const review = await play((word, right, cards) => { if (!missed) { missed = word.fr; return cards.find((c) => c !== right); } return right; });
-  ok(review.length === 5, `gemist woord komt niet terug: ${review}`);
+  ok(review.length === 8 && review.includes('memory') && review[0] === 'yesno', `ronde klopt niet, of gemist woord komt niet 2 keer terug: ${review}`);
   ok(me().words[missed].level === 1, 'fout woord niet op niveau 1');
+  ok(me().words[missed].wrong === 1 && me().words[missed].streak === 2, 'reeks van gemist woord klopt niet');
+  ok(!q('.found-stickers'), 'sticker te vroeg');
   ok(Object.values(me().words).filter((x) => x.level === 2).length === 3, 'goede woorden niet op niveau 2');
   ok(me().days.length === 1, 'oefendag telt niet');
   await press('Naar huis');
+  ok(/1 schatje/.test(text('.review.book')), 'schatje niet op het beginscherm');
+  await press('🔁');
+  await play();
+  ok(me().stickers[0] === missed && q('.found-stickers'), 'geen sticker na 3 keer goed');
+  await press('Naar huis'); await press('📒');
+  ok(d.querySelectorAll('.sticker').length === 1 && !q('.hunt li'), 'stickerboek klopt niet');
+  await press('Naar huis');
+
+  // Yes or no: a right guess counts for nothing, a wrong one brings the word back.
+  const guess = lessons()[0].words[0];
+  const before1 = JSON.stringify(me().words);
+  w.renderStep(w.eval('newRun')('review', [{ type: 'yesno', word: guess }]));
+  await play();
+  ok(JSON.stringify(me().words) === before1, 'goed gegokt telt mee');
+  w.renderStep(w.eval('newRun')('review', [{ type: 'yesno', word: guess }]));
+  const wrongGuess = await play(undefined, undefined, (right) => !right);
+  ok(wrongGuess.length === 3 && me().words[guess.fr].wrong === 1, `fout bij ja of nee: ${wrongGuess}`);
+
+  // A child that keeps missing a word is not kept there for ever.
+  w.renderStep(w.eval('newRun')('review', [{ type: 'pick', word: guess, options: 3 }]));
+  const stuck = await play((word, right, cards) => cards.find((c) => c !== right));
+  ok(stuck.length === 6, `blijft ${stuck.length} keer terugkomen`);
+
+  // Feeding Coco: drag onto Coco counts, dropping elsewhere does not, tapping works too.
+  const food = lessons().find((l) => l.id === 'eten');
+  const feed = () => w.renderStep(w.eval('newRun')('review', [{ type: 'pick', game: 'feed', options: 3, word: food.words[0] }]));
+  const drag = async (hit) => {
+    feed(); await sleep(60);
+    const item = [...d.querySelectorAll('.choice')].find((c) => c.textContent === food.words[0].emoji);
+    const at = item.getBoundingClientRect(); const to = q('.hungry').getBoundingClientRect();
+    const fire = (type, x, y) => item.dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: y, bubbles: true }));
+    fire('pointerdown', at.left + 20, at.top + 20); fire('pointermove', at.left + 50, at.top + 60);
+    fire('pointermove', to.left + 20, to.top + 20);
+    fire('pointerup', hit ? to.left + 20 : 2, hit ? to.top + 20 : 2);
+    item.click(); // browsers send this after a drag
+    return !!(await until(finished, hit ? 1500 : 150));
+  };
+  w.HTMLElement.prototype.setPointerCapture = () => {};
+  ok(await drag(true), 'slepen naar Coco werkt niet');
+  ok(!(await drag(false)), 'naast Coco loslaten telt toch');
+  feed(); await sleep(60);
+  [...d.querySelectorAll('.choice')].find((c) => c.textContent === food.words[0].emoji).click();
+  ok(await until(finished), 'tikken in plaats van slepen werkt niet');
+  await press('Naar huis');
 
   // Later levels: recall and reading. Unknown words go back to level 1 by the child's own judgement.
+  delete me().words[food.words[0].fr];
   Object.values(me().words).forEach((x) => { x.level = 3; x.due = 1; });
   w.renderHome(); await press('🔁');
   const late = await play(undefined, () => '🔁 Nog niet');
@@ -152,6 +217,8 @@ async function runAll() {
     ok(me().stories[world.id], `${world.story.title} niet bewaard`);
   }
 
+  ok(['balloons', 'feed', 'gewoon'].every((g) => games.has(g)), `niet elke spelvorm gezien: ${[...games]}`);
+
   // Reload: everything is still there, and the players are separate.
   const before = JSON.stringify(me());
   await open();
@@ -160,8 +227,18 @@ async function runAll() {
   ok(JSON.stringify(me()) === before, 'voortgang verandert na herladen');
   await press('Andere speler'); await press('🦊');
   ok(Object.keys(me().lessons).length === 2, 'spelers lopen door elkaar');
+  let asked = '';
+  w.confirm = (m) => { asked = m; return false; };
+  await press('Instellingen');
+  ok(d.querySelectorAll('.overview').length === 2, 'overzicht niet per kind');
+  ok(d.querySelectorAll('.overview tbody tr').length >= 1 && d.querySelectorAll('.overview tbody tr').length <= 20, 'lastigste woorden ontbreken');
+  await press('Voortgang wissen van Twee');
+  ok(/Twee/.test(asked) && Object.keys(w.eval('store.data.profiles')[1].lessons).length > 0, 'wist zonder bevestiging');
   w.confirm = () => true;
-  await press('Instellingen'); await press('Deze speler verwijderen');
+  await press('Voortgang wissen van Twee');
+  ok(Object.keys(JSON.parse(localStorage.getItem('cursus-frans-v2')).profiles[1].lessons).length === 0, 'voortgang niet gewist');
+  ok(Object.keys(me().lessons).length === 2, 'wist de verkeerde speler');
+ await press('Deze speler verwijderen');
   ok(w.eval('store.data.profiles').length === 1, 'speler niet verwijderd');
   ok(localStorage.getItem('cursus-frans-v1'), 'oude gegevens gewist');
 }

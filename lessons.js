@@ -3,6 +3,7 @@
 // gender (only for l' words, where the article does not show it). A word's fr is also its key in saved progress: never change it.
 // Do not add words to a published lesson, make a new lesson: its stars say that a child knows exactly those words.
 // prompt: how to ask for the picture, when "Waar is" sounds odd.
+// give: true when Coco can be given these things in the feeding game.
 // phrases: short sentences to say after the words; ask is what Coco says first. order and worlds: see WORLDS at the bottom.
 // Sound spelling: Dutch letter values. sj = ch, zj = j/ge, oe = ou, uu = u, uh = the e in 'le', è as in 'hè'.
 // French nasal vowels are written with a plain n (bon, pen); check new words against fr.wiktionary.org.
@@ -147,7 +148,7 @@ const LESSONS = [
     ],
   },
   {
-    id: 'kleren', title: 'Kleren', emoji: '👗', color: '#b5179e',
+    id: 'kleren', title: 'Kleren', emoji: '👗', color: '#b5179e', give: true,
     words: [
       { fr: 'le pantalon', sound: 'luh pan-ta-lon', nl: 'de broek', emoji: '👖', accept: ['pantalon', 'pantalons'] },
       { fr: 'la robe', sound: 'la rob', nl: 'de jurk', emoji: '👗', accept: ['robe', 'robes'] },
@@ -159,7 +160,7 @@ const LESSONS = [
     ],
   },
   {
-    id: 'eten', title: 'Eten', emoji: '🍎', color: '#90be6d',
+    id: 'eten', title: 'Eten', emoji: '🍎', color: '#90be6d', give: true,
     words: [
       { fr: 'la pomme', sound: 'la pom', nl: 'de appel', emoji: '🍎', accept: ['pomme', 'paume'] },
       { fr: 'la banane', sound: 'la ba-nan', nl: 'de banaan', emoji: '🍌', accept: ['banane'] },
@@ -172,7 +173,7 @@ const LESSONS = [
     ],
   },
   {
-    id: 'lekker', title: 'Lekker!', emoji: '🍫', color: '#8d5524',
+    id: 'lekker', title: 'Lekker!', emoji: '🍫', color: '#8d5524', give: true,
     words: [
       { fr: "l'eau", sound: 'loo', nl: 'het water', emoji: '💧', accept: ['eau', 'lo', 'au', 'oh'], gender: 'f' },
       { fr: 'le fromage', sound: 'luh fro-maazj', nl: 'de kaas', emoji: '🧀', accept: ['fromage', 'fromages'] },
@@ -199,7 +200,7 @@ const LESSONS = [
     ],
   },
   {
-    id: 'school', title: 'Op school', emoji: '🎒', color: '#3a86ff',
+    id: 'school', title: 'Op school', emoji: '🎒', color: '#3a86ff', give: true,
     words: [
       { fr: "l'école", sound: 'lee-kol', nl: 'de school', emoji: '🏫', accept: ['école', 'écoles'], gender: 'f' },
       { fr: 'le livre', sound: 'luh lie-vruh', nl: 'het boek', emoji: '📖', accept: ['livre', 'livres'] },

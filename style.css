@@ -138,6 +138,33 @@ button:focus-visible, input:focus-visible { outline: 4px solid #23395b; outline-
 .heard { font-size: 17px; color: #40526f; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .panel select { font: inherit; padding: 10px 14px; min-height: 48px; border: 2px solid #46597a; border-radius: 12px; background: #fff; color: inherit; width: 100%; min-width: 0; }
 select:focus-visible { outline: 4px solid #23395b; outline-offset: 3px; }
+/* Games */
+.label { font-weight: 800; color: #1a4fae; font-size: clamp(16px, 3.4vh, 24px); line-height: 1.2; overflow-wrap: break-word; max-width: 100%; }
+.choices.balloons .choice { border-radius: 50% 50% 48% 48%; border: 5px solid #d62828; box-shadow: 0 10px 0 #9bb7d4; padding: 14px; }
+.choices.balloons .choice:nth-child(2) { border-color: #1a4fae; }
+.choices.balloons .choice:nth-child(3) { border-color: #2d6a4f; }
+.choices.balloons .choice:nth-child(4) { border-color: #7b2cbf; }
+.choices.feed .choice { touch-action: none; cursor: grab; z-index: 1; }
+.hungry { font-size: clamp(56px, 13vh, 100px); line-height: 1.1; transition: transform .3s; }
+.hungry.happy { transform: scale(1.25) rotate(-6deg); }
+.memory { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: 100%; max-width: 680px; }
+.memory-card { height: clamp(84px, 20vh, 150px); min-width: 0; background: #23395b; border-radius: 20px; font-size: 40px; padding: 8px; box-shadow: 0 6px 0 #9bb7d4; display: flex; align-items: center; justify-content: center; }
+.memory-card.open { background: #fff; }
+.memory-card.found { background: #d8f5df; outline: 4px solid #2d6a4f; }
+.memory-card .picture { width: 70px; height: 70px; }
+.stickers { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.sticker { background: #fff; border-radius: 24px; padding: 12px; width: 130px; min-height: 130px; border: 4px dashed #b07d00; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sticker .picture { width: 72px; height: 72px; }
+.hunt h2 { font-size: 22px; margin: 0 0 8px; text-align: center; }
+.hunt ul { list-style: none; margin: 0; padding: 0; font-size: 20px; font-weight: 700; }
+.mini { font-size: 30px; }
+.found-stickers { background: #fff; border-radius: 20px; padding: 8px 20px; font-size: 20px; text-align: center; }
+.review.book { margin-top: 18px; box-shadow: 0 8px 0 #b07d00; }
+.overview h2 { font-size: 22px; margin: 20px 0 8px; overflow-wrap: anywhere; }
+.overview table { width: 100%; border-collapse: collapse; font-size: 18px; }
+.overview th, .overview td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #9bb7d4; }
+.overview td { text-align: right; } .overview thead th:not(:first-child) { text-align: right; }
+@media (max-width: 480px) { .memory { grid-template-columns: repeat(2, 1fr); } .memory-card { height: clamp(76px, 14vh, 120px); } }
 /* Phones: long names wrap, and a sentence with Coco's question keeps the buttons in view. */
 .who, .who-btn { overflow-wrap: anywhere; }
 .profile { max-width: 100%; }
