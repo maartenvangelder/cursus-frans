@@ -74,8 +74,18 @@ const Progress = (() => {
     profile.lessons[lesson.id] ||= 1;
     return updateStars(profile, lesson);
   }
-  // Open: the first lesson, everything after a finished lesson, and everything finished before.
+  // Only when parents choose to unlock lessons in order. Open: the first lesson, everything after a finished lesson, and everything finished before.
   const isOpen = (profile, lessons, index) => index === 0 || isDone(profile, lessons[index]) || isDone(profile, lessons[index - 1]);
+
+  // What to do next: the first lesson not done yet, or the story of a world that is finished. Advice, not a lock.
+  function nextUp(profile, worlds) {
+    for (const world of worlds) {
+      const lesson = world.lessons.find((id) => !profile.lessons[id]);
+      if (lesson) return { lesson };
+      if (world.story && !profile.stories[world.id]) return { story: world.id };
+    }
+    return {};
+  }
 
   const learnedWords = (profile, lessons) => lessons.flatMap((l) => l.words).filter((w) => levelOf(profile, w.fr) > 0);
   const dueWords = (profile, lessons, day) => learnedWords(profile, lessons).filter((w) => isDue(profile, w.fr, day))
@@ -145,8 +155,8 @@ const Progress = (() => {
       if (text && !raw) storage.setItem(`${KEY}-broken`, text); // unreadable: start fresh, but keep what was there
     } catch (e) { /* storage blocked */ }
     const data = Array.isArray(raw) ? {} : { ...raw };
-    const { mic, ...settings } = (raw || old)?.settings || {}; // mic was an on/off setting before judge
-    data.settings = { judge: mic === false ? 'off' : 'soft', allOpen: false, ...settings };
+    const { mic, allOpen, ...settings } = (raw || old)?.settings || {}; // settings of older versions: judge replaced mic, inOrder replaced allOpen
+    data.settings = { judge: mic === false ? 'off' : 'soft', inOrder: false, ...settings };
     if (!['soft', 'normal', 'strict', 'off'].includes(data.settings.judge)) data.settings.judge = 'soft';
     data.profiles = (Array.isArray(data.profiles) ? data.profiles : []).filter((p) => p && p.id && p.name).map(repair);
     const legacy = old && Object.values(old.stars || {}).some((n) => n > 0) ? old : null;
@@ -156,7 +166,7 @@ const Progress = (() => {
 
   return {
     KEY, LEGACY_KEY, MAX_LEVEL, WAIT_DAYS, REVIEW_MIN, REVIEW_MAX, dayNumber, newProfile, EASE, STICKER_STREAK, levelOf, isDue, answer, hardest, treasures, resetProgress, isDone, updateStars, finishLesson,
-    isOpen, learnedWords, dueWords, formFor, reviewRound, mixIn, practised, takeOver, load, save,
+    isOpen, nextUp, learnedWords, dueWords, formFor, reviewRound, mixIn, practised, takeOver, load, save,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Progress;

@@ -106,7 +106,7 @@ function checkScreens(where, w) {
   w.eval(`store.data.profiles = ['Maximiliaan-Wim', 'WWWWWWWWWWWWWW', 'Bo'].map((n, i) => Progress.newProfile(n.slice(0, 14), ['🐱', '🦊', '🐼'][i])); store.save = () => {}; store.legacy = { stars: {} }; profile = store.data.profiles[1]; profile.days = [1, 2]`);
   w.eval("LESSONS.flatMap((l) => l.words).slice(-30).forEach((x, i) => { Progress.answer(profile, x.fr, false, 1); if (i % 2) for (let n = 0; n < 3; n++) Progress.answer(profile, x.fr, true, 1); })");
   for (const [name, draw] of [['stickerboek', 'renderStickers()'], ['kiezen wie', 'renderProfiles()'], ['nieuw profiel', 'renderNewProfile()'], ['instellingen', 'renderSettings()'],
-    ['begin, dicht', 'renderHome()'], ['begin, open', 'LESSONS.forEach((l) => Progress.finishLesson(profile, l, 1)); renderHome()'], ['begin, groot', 'Object.values(profile.words).forEach((x) => { x.level = 5; }); renderHome()']]) {
+    ['begin, dicht', 'store.data.settings.inOrder = true; renderHome(); store.data.settings.inOrder = false'], ['begin, nieuw', 'renderHome()'], ['begin, open', 'LESSONS.forEach((l) => Progress.finishLesson(profile, l, 1)); renderHome()'], ['begin, groot', 'Object.values(profile.words).forEach((x) => { x.level = 5; }); renderHome()']]) {
     w.eval(draw);
     const at = `${where} (${name})`;
     checkTargets(at, doc);

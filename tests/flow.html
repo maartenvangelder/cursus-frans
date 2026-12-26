@@ -114,7 +114,14 @@ async function runAll() {
   await press('Andere speler'); await press('➕');
   await newPlayer('Twee', '🐼', false);
   ok(Object.keys(me().lessons).length === 0, 'nieuw profiel erft voortgang');
-  ok(!tile('Hallo!').disabled && [...d.querySelectorAll('.lesson-tile')].filter((t) => !t.disabled).length === 1, 'niet precies een les open');
+  const tiles = () => [...d.querySelectorAll('.lesson-tile')];
+  const advised = () => tiles().filter((t) => t.querySelector('.next')).map((t) => t.querySelector('.name').textContent).join();
+  ok(tiles().length === 24 && tiles().every((t) => !t.disabled) && !/🔒/.test(text('.home')), 'niet alles staat open');
+  ok(advised() === 'Hallo!', `verkeerd advies: ${advised()}`);
+  await press('Instellingen');
+  ok(!q('#in-order').checked, 'op volgorde vrijspelen staat standaard aan');
+  q('#in-order').click(); await press('⬅️ Terug');
+  ok(tiles().filter((t) => !t.disabled).length === 1 && !tile('Hallo!').disabled, 'op volgorde: niet precies een les open');
   ok(q('.review').disabled, 'herhalen kan zonder geleerde woorden');
 
   tile('Hallo!').click();
@@ -129,7 +136,10 @@ async function runAll() {
   ok(Object.values(me().words).every((x) => x.level === 1), 'woorden niet op niveau 1');
   await press('Naar huis');
   const second = lessons()[1];
-  ok(!tile(second.title).disabled, 'volgende les blijft dicht');
+  ok(!tile(second.title).disabled && tiles().filter((t) => !t.disabled).length === 2, 'volgende les blijft dicht');
+  ok(advised() === second.title, `advies schuift niet op: ${advised()}`);
+  await press('Instellingen'); q('#in-order').click(); await press('⬅️ Terug');
+  ok(tiles().every((t) => !t.disabled), 'uitzetten opent niet alles');
   ok(/4 woorden willen/.test(text('.review')), 'herhaalknop telt niet');
 
   // Review: one wrong choice drops the word to level 1 and it comes back in the same round.

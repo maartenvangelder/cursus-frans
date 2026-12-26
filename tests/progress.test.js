@@ -160,6 +160,23 @@ test('kapotte JSON: de app begint opnieuw en bewaart een kopie', () => {
   assert.deepEqual(P.load(s).data.profiles, []);
   assert.equal(s.m[`${P.KEY}-broken`], '{"profiles":[{"id"');
 });
+test('volgende les: eerste die niet gedaan is, dan het verhaal van een afgeronde wereld', () => {
+  const p = fresh();
+  const worlds = [{ id: 'w1', lessons: ['a', 'b'], story: {} }, { id: 'w2', lessons: ['c', 'd'] }];
+  assert.deepEqual(P.nextUp(p, worlds), { lesson: 'a' });
+  p.lessons.b = 1; p.lessons.c = 1;
+  assert.deepEqual(P.nextUp(p, worlds), { lesson: 'a' });
+  p.lessons.a = 1;
+  assert.deepEqual(P.nextUp(p, worlds), { story: 'w1' });
+  p.stories.w1 = true;
+  assert.deepEqual(P.nextUp(p, worlds), { lesson: 'd' });
+  p.lessons.d = 1;
+  assert.deepEqual(P.nextUp(p, worlds), {});
+});
+test('oude instelling voor sloten verdwijnt: alles is open', () => {
+  const s = storage({ [P.KEY]: '{"settings":{"judge":"normal","allOpen":false},"profiles":[]}' });
+  assert.deepEqual(P.load(s).data.settings, { judge: 'normal', inOrder: false });
+});
 test('herhaalronde: niets geleerd is leeg, een les is alleen die les', () => {
   const p = fresh();
   assert.equal(P.reviewRound(p, lessons, 100).length, 0);
@@ -199,7 +216,7 @@ test('oude voortgang: sterren blijven gelijk, voor elk kind, en de oude gegevens
   const old = JSON.stringify({ stars: { a: 3, b: 1, onbekend: 2 }, settings: { mic: false } });
   const s = storage({ [P.LEGACY_KEY]: old });
   const { data, legacy } = P.load(s);
-  assert.deepEqual(data.settings, { judge: 'off', allOpen: false });
+  assert.deepEqual(data.settings, { judge: 'off', inOrder: false });
   assert.equal(P.load(storage()).data.settings.judge, 'soft');
   assert.equal(P.load(storage({ [P.KEY]: '{"settings":{"judge":"x"}}' })).data.settings.judge, 'soft');
   for (const name of ['Eén', 'Twee']) {

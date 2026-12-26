@@ -61,7 +61,8 @@ Een sticker raakt een kind nooit kwijt. Ouders zien onder ⚙️ per kind de las
 
 - 1 ster: les gedaan. 2 sterren: alle woorden minstens niveau 2. 3 sterren: alle woorden minstens niveau 3.
 - Drie sterren kan dus niet op een dag. Dat is de bedoeling.
-- Een les gaat open als de vorige gedaan is. Ouders kunnen bij ⚙️ alles openzetten.
+- Alle lessen en verhalen zijn open. De volgorde is een advies: de eerstvolgende les heeft het label "Volgende".
+  Ouders kunnen bij ⚙️ kiezen voor lessen op volgorde vrijspelen; dan gaat een les open als de vorige gedaan is.
 - De app telt oefendagen, maar geen reeks die kan breken.
 
 ## Werelden

@@ -33,6 +33,9 @@ button { font: inherit; border: none; cursor: pointer; color: inherit; }
   display: flex; flex-direction: column; align-items: center; background: #fff; border-radius: 28px; border-top: 12px solid var(--tile, #23395b);
   padding: 10px 6px 14px; text-align: center; box-shadow: 0 8px 0 #9bb7d4; transition: transform .1s;
 }
+.lesson-tile { position: relative; }
+.lesson-tile:has(.next) { outline: 5px solid #1a4fae; }
+.next { position: absolute; top: -20px; background: #1a4fae; color: #fff; border-radius: 14px; padding: 3px 12px; font-size: 16px; font-weight: 800; }
 .lesson-tile:active { transform: translateY(6px); box-shadow: 0 2px 0 #9bb7d4; }
 .lesson-tile:disabled { opacity: .55; cursor: default; transform: none; }
 .lesson-tile .big { font-size: 60px; line-height: 1.2; }

@@ -353,14 +353,17 @@ function renderHome() {
   }
   if (profile.days.length) main.append(el(`<p class="days">🌱 Al ${plural(profile.days.length, 'dag', 'dagen')} geoefend</p>`));
 
+  const { inOrder } = store.data.settings;
+  const next = Progress.nextUp(profile, WORLDS);
+  const badge = '<span class="next">Volgende</span>';
   for (const world of WORLDS) {
     const section = el(`<section><h2>${world.emoji} ${world.title}</h2><div class="lesson-grid"></div></section>`);
     const grid = section.querySelector('.lesson-grid');
     for (const id of world.lessons) {
       const index = LESSONS.findIndex((l) => l.id === id);
       const lesson = LESSONS[index];
-      const open = store.data.settings.allOpen || Progress.isOpen(profile, LESSONS, index);
-      const tile = el(`<button class="lesson-tile" style="--tile:${lesson.color}" ${open ? '' : 'disabled'}>
+      const open = !inOrder || Progress.isOpen(profile, LESSONS, index);
+      const tile = el(`<button class="lesson-tile" style="--tile:${lesson.color}" ${open ? '' : 'disabled'}>${next.lesson === id ? badge : ''}
           <span class="big">${lesson.emoji}</span><span class="name">${lesson.title}</span>
           <span class="stars">${open ? starsHtml(profile.lessons[id] || 0) : '🔒 <span class="hidden-text">nog dicht</span>'}</span>
         </button>`);
@@ -368,8 +371,8 @@ function renderHome() {
       grid.append(tile);
     }
     if (world.story) {
-      const open = store.data.settings.allOpen || storyOpen(world);
-      const tile = el(`<button class="lesson-tile story" ${open ? '' : 'disabled'}>
+      const open = !inOrder || storyOpen(world);
+      const tile = el(`<button class="lesson-tile story" ${open ? '' : 'disabled'}>${next.story === world.id ? badge : ''}
           <span class="big">📖</span><span class="name">${world.story.title}</span>
           <span class="stars">${open ? (profile.stories[world.id] ? '✅ gelezen' : 'Verhaal') : '🔒 <span class="hidden-text">nog dicht</span>'}</span>
         </button>`);
@@ -405,6 +408,7 @@ function overview(p) {
 }
 const JUDGE = [['soft', 'Soepel (aanbevolen)'], ['normal', 'Normaal'], ['strict', 'Streng'], ['off', 'Uit, zonder microfoon']];
 function renderSettings() {
+  const { inOrder } = store.data.settings;
   clearScreen();
   const panel = el(`<div class="stage"><div class="panel">
       <h1 class="title">Voor ouders</h1>
@@ -422,7 +426,7 @@ function renderSettings() {
         <em>bon</em>-zjoer en la-<em>pen</em> hoor je bijna niet: die klank gaat door de neus. Luister met 🔊 hoe het echt klinkt.</small></p>
       <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
       </p>
-      <label><input type="checkbox" id="all-open" ${store.data.settings.allOpen ? 'checked' : ''}> Alle lessen openzetten</label>
+      <label><input type="checkbox" id="in-order" ${inOrder ? 'checked' : ''}> Lessen op volgorde vrijspelen</label>
       <p><small>Lidwoorden hebben een vaste kleur en vorm: <span lang="fr"><span class="article m">le, un</span></span> is mannelijk,
         <span lang="fr"><span class="article f">la, une</span></span> is vrouwelijk.</small></p>
       <p><small>Sterren: 1 = les gedaan, 2 en 3 = de woorden ook na een paar dagen nog weten. Dat gaat via "Herhalen met Coco".
@@ -442,7 +446,7 @@ function renderSettings() {
   });
   panel.querySelector('#test').onclick = () => say('Bonjour! Je suis Coco la grenouille.');
   store.data.profiles.forEach((p) => panel.querySelector('#overview').append(overview(p)));
-  panel.querySelector('#all-open').onchange = (e) => { store.data.settings.allOpen = e.target.checked; store.save(); };
+  panel.querySelector('#in-order').onchange = (e) => { store.data.settings.inOrder = e.target.checked; store.save(); };
   if (profile) {
     panel.querySelector('#rename').onclick = () => {
       const name = (prompt('Nieuwe naam', profile.name) || '').trim().slice(0, 14);
