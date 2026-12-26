@@ -1,0 +1,437 @@
+'use strict';
+
+const app = document.getElementById('app');
+const STORE_KEY = 'cursus-frans-v1';
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// ---------- persistent state ----------
+const store = (() => {
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { data = {}; }
+  data.stars ||= {};
+  data.settings ||= { mic: !!SR };
+  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  return { data, save };
+})();
+
+// Every new screen bumps the token, so stale async speech sequences stop.
+let token = 0;
+const alive = (t) => t === token;
+
+// ---------- speech output ----------
+let voices = [];
+function loadVoices() { voices = speechSynthesis.getVoices(); }
+if ('speechSynthesis' in window) {
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
+}
+function pickVoice(lang) {
+  const list = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  return list.find((v) => /google/i.test(v.name)) || list.find((v) => v.localService) || list[0];
+}
+function say(text, lang = 'fr') {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'fr' ? 'fr-FR' : 'nl-NL';
+    const v = pickVoice(lang);
+    if (v) u.voice = v;
+    u.rate = lang === 'fr' ? 0.8 : 0.95;
+    u.pitch = 1.1;
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    u.onend = finish;
+    u.onerror = finish;
+    speechSynthesis.speak(u);
+    setTimeout(finish, 5000 + text.length * 120); // Chrome sometimes never fires onend
+  });
+}
+function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- little sound effects (no audio files needed) ----------
+let audioCtx;
+function chime(good) {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const notes = good ? [523, 659, 784, 1047] : [330, 262];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = good ? 'triangle' : 'sine';
+      o.frequency.value = f;
+      const t = audioCtx.currentTime + i * 0.11;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t);
+      o.stop(t + 0.3);
+    });
+  } catch (e) { /* sound is optional */ }
+}
+
+// ---------- speech recognition + lenient matching ----------
+function listen(ms = 5000) {
+  return new Promise((resolve) => {
+    const r = new SR();
+    r.lang = 'fr-FR';
+    r.maxAlternatives = 5;
+    r.interimResults = false;
+    const heard = [];
+    let error = null;
+    r.onresult = (e) => {
+      for (const res of e.results) for (const alt of res) heard.push(alt.transcript);
+    };
+    r.onerror = (e) => { error = e.error; };
+    r.onend = () => resolve({ heard, error });
+    try { r.start(); } catch (e) { resolve({ heard, error: 'start-failed' }); return; }
+    setTimeout(() => { try { r.stop(); } catch (e) { /* already stopped */ } }, ms);
+  });
+}
+
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function stripArticle(s) {
+  const parts = s.split(' ');
+  if (parts.length > 1 && ['le', 'la', 'les', 'l', 'un', 'une'].includes(parts[0])) return parts.slice(1).join(' ');
+  return s;
+}
+
+function levenshtein(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return d[a.length][b.length];
+}
+const similar = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
+
+// Young children pronounce imperfectly; we're deliberately generous.
+function matches(word, heard) {
+  const full = norm(word.fr);
+  const targets = [full, stripArticle(full), ...(word.accept || []).map(norm)];
+  return heard.some((h) => {
+    const t = norm(h);
+    if (!t) return false;
+    const bare = stripArticle(t); // compare without articles: "le chat" vs "le chien" is not close
+    return targets.some((target) => {
+      if ((' ' + t + ' ').includes(' ' + target + ' ')) return true;
+      if (similar(bare, stripArticle(target)) >= 0.6) return true;
+      return t.split(' ').some((w) => w.length > 1 && similar(w, target) >= 0.7);
+    });
+  });
+}
+
+// ---------- helpers ----------
+const shuffle = (arr) => arr.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+function starsHtml(n) {
+  return [0, 1, 2].map((i) => `<span class="${i < n ? '' : 'star-off'}">⭐</span>`).join('');
+}
+const PRAISE = ['Goed zo!', 'Super!', 'Knap hoor!', 'Bravo!', 'Wauw!'];
+const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
+
+// ---------- home ----------
+function renderHome() {
+  token++;
+  hush();
+  app.innerHTML = '';
+  const header = el(`<div class="home-header">
+      <div><span class="mascot">🐸</span> <h1 style="display:inline">Frans met Coco</h1></div>
+      <button class="icon-btn" aria-label="Instellingen voor ouders">⚙️</button>
+    </div>`);
+  header.querySelector('.icon-btn').onclick = renderSettings;
+  header.querySelector('.mascot').onclick = () => say('Bonjour! Ik ben Coco. Kies maar een plaatje!', 'nl');
+  app.append(header);
+
+  const grid = el('<div class="lesson-grid"></div>');
+  for (const lesson of LESSONS) {
+    const tile = el(`<button class="lesson-tile" style="background:${lesson.color}">
+        <div class="big">${lesson.emoji}</div>
+        <div class="name">${lesson.title}</div>
+        <div class="stars">${starsHtml(store.data.stars[lesson.id] || 0)}</div>
+      </button>`);
+    tile.onclick = () => startLesson(lesson);
+    grid.append(tile);
+  }
+  app.append(grid);
+}
+
+// ---------- settings (for parents) ----------
+function renderSettings() {
+  token++;
+  hush();
+  app.innerHTML = '';
+  const panel = el(`<div class="stage"><div class="panel">
+      <h2>Voor ouders</h2>
+      <label><input type="checkbox" id="mic" ${store.data.settings.mic ? 'checked' : ''} ${SR ? '' : 'disabled'}>
+        Microfoon gebruiken bij "zeg het na"</label>
+      <small>${SR
+        ? 'Uit: je kind zegt het hardop en jij tikt op ✅. Handig als de microfoon het niet goed verstaat.'
+        : 'Deze browser ondersteunt geen spraakherkenning. Gebruik Chrome voor de microfoon.'}</small>
+      <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
+         <button class="text-btn" id="reset">Sterren wissen</button></p>
+      <p><button class="text-btn" id="back">⬅️ Terug</button></p>
+    </div></div>`);
+  panel.querySelector('#mic').onchange = (e) => { store.data.settings.mic = e.target.checked; store.save(); };
+  panel.querySelector('#test').onclick = () => say('Bonjour! Je suis Coco la grenouille.');
+  panel.querySelector('#reset').onclick = () => {
+    if (confirm('Alle sterren wissen?')) { store.data.stars = {}; store.save(); }
+  };
+  panel.querySelector('#back').onclick = renderHome;
+  app.append(panel);
+}
+
+// ---------- lesson ----------
+function buildSteps(lesson) {
+  const steps = [];
+  for (const w of lesson.words) {
+    steps.push({ type: 'intro', word: w });
+    steps.push({ type: 'speak', word: w });
+  }
+  const picks = shuffle([...lesson.words, ...shuffle(lesson.words).slice(0, 2)]);
+  for (const w of picks) steps.push({ type: 'pick', word: w });
+  // finish with one more speaking round in random order
+  for (const w of shuffle(lesson.words).slice(0, 2)) steps.push({ type: 'speak', word: w });
+  return steps;
+}
+
+function startLesson(lesson) {
+  const run = { lesson, steps: buildSteps(lesson), i: 0, scored: 0, firstTry: 0 };
+  say(lesson.title, 'nl');
+  renderStep(run);
+}
+
+function shell(run) {
+  app.innerHTML = '';
+  const top = el(`<div class="topbar">
+      <button class="icon-btn" aria-label="Stoppen">✖️</button>
+      <div class="progress"><div style="width:${(run.i / run.steps.length) * 100}%"></div></div>
+    </div>`);
+  top.querySelector('.icon-btn').onclick = renderHome;
+  app.append(top);
+  const stage = el('<div class="stage"></div>');
+  app.append(stage);
+  return stage;
+}
+
+function next(run) {
+  run.i++;
+  if (run.i >= run.steps.length) renderDone(run);
+  else renderStep(run);
+}
+
+function renderStep(run) {
+  token++;
+  const t = token;
+  const step = run.steps[run.i];
+  const stage = shell(run);
+  ({ intro: stepIntro, speak: stepSpeak, pick: stepPick })[step.type](run, step.word, stage, t);
+}
+
+// 1. Introduce a new word: picture, Dutch meaning, French word.
+function stepIntro(run, word, stage, t) {
+  const card = el(`<button class="card pop"><div class="pic">${word.emoji}</div><div class="word">${word.fr}</div></button>`);
+  const row = el(`<div class="row">
+      <button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
+      <button class="big-btn go" aria-label="Verder" disabled>➡️</button>
+    </div>`);
+  const [replay, go] = row.querySelectorAll('button');
+  card.onclick = replay.onclick = () => { hush(); say(word.fr); };
+  go.onclick = () => { hush(); next(run); };
+  stage.append(card, row);
+  (async () => {
+    await wait(300);
+    hush();
+    await say(word.nl, 'nl');
+    if (!alive(t)) return;
+    await wait(200);
+    await say('In het Frans:', 'nl');
+    if (!alive(t)) return;
+    await say(word.fr);
+    if (!alive(t)) return;
+    go.disabled = false;
+  })();
+}
+
+// 2. Say it yourself (speech recognition, or parent confirmation as fallback).
+function stepSpeak(run, word, stage, t) {
+  const useMic = SR && store.data.settings.mic;
+  let tries = 0;
+  run.scored++;
+  const card = el(`<button class="card pop"><div class="pic">${word.emoji}</div><div class="word">${word.fr}</div></button>`);
+  const hint = el('<div class="hint">Luister goed... 👂</div>');
+  const row = el('<div class="row"></div>');
+  const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');
+  const action = useMic
+    ? el('<button class="big-btn mic" aria-label="Inspreken" disabled>🎤</button>')
+    : el('<button class="big-btn go" aria-label="Gezegd!" disabled>✅</button>');
+  row.append(replay, action);
+  stage.append(card, hint, row);
+  card.onclick = replay.onclick = () => { hush(); say(word.fr); };
+
+  const success = async (first) => {
+    if (first) run.firstTry++;
+    action.disabled = true;
+    replay.disabled = true;
+    chime(true);
+    hint.textContent = praise() + ' 🎉';
+    card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+    await say(hint.textContent.replace(' 🎉', ''), 'nl');
+    if (alive(t)) next(run);
+  };
+
+  if (!useMic) {
+    action.onclick = () => success(true);
+  } else {
+    action.onclick = async () => {
+      hush();
+      action.classList.add('listening');
+      action.disabled = true;
+      hint.textContent = 'Zeg het maar! 🗣️';
+      const { heard, error } = await listen();
+      if (!alive(t)) return;
+      action.classList.remove('listening');
+      if (error === 'not-allowed' || error === 'service-not-allowed') {
+        store.data.settings.mic = false; store.save();
+        hint.textContent = 'De microfoon mag niet. Vraag papa of mama!';
+        await say('De microfoon doet het niet. Zeg het hardop en tik op het vinkje.', 'nl');
+        if (alive(t)) renderStep(run);
+        return;
+      }
+      if (matches(word, heard)) return success(tries === 0);
+      tries++;
+      chime(false);
+      if (tries >= 3) {
+        // Never get stuck: a good attempt is good enough.
+        hint.textContent = 'Goed geprobeerd! 👍';
+        await say('Goed geprobeerd!', 'nl');
+        if (alive(t)) next(run);
+        return;
+      }
+      hint.textContent = heard.length ? 'Bijna! Nog een keer 🙂' : 'Ik hoorde niks. Iets harder? 🙂';
+      await say(heard.length ? 'Bijna! Luister nog een keer.' : 'Ik hoorde niks. Zeg het wat harder.', 'nl');
+      if (!alive(t)) return;
+      await say(word.fr);
+      if (!alive(t)) return;
+      action.disabled = false;
+      hint.textContent = 'Druk op de microfoon 🎤';
+    };
+  }
+
+  (async () => {
+    await wait(300);
+    hush();
+    await say(word.fr);
+    if (!alive(t)) return;
+    await say('Zeg jij het maar!', 'nl');
+    if (!alive(t)) return;
+    action.disabled = false;
+    hint.textContent = useMic ? 'Druk op de microfoon 🎤' : 'Zeg het hardop en tik op ✅';
+  })();
+}
+
+// 3. Listen and pick the right picture.
+function stepPick(run, word, stage, t) {
+  run.scored++;
+  let wrong = false;
+  const others = shuffle(run.lesson.words.filter((w) => w !== word)).slice(0, 2);
+  const options = shuffle([word, ...others]);
+  const hint = el('<div class="hint">Waar is...? 👂</div>');
+  const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');
+  const choices = el('<div class="choices"></div>');
+  let locked = true;
+  const ask = async () => {
+    hush();
+    await say('Waar is', 'nl');
+    if (!alive(t)) return;
+    await say(word.fr);
+    locked = false;
+  };
+  for (const opt of options) {
+    const b = el(`<button class="choice${[...opt.emoji].length > 2 ? ' small' : ''}">${opt.emoji}</button>`);
+    b.onclick = async () => {
+      if (locked) return;
+      if (opt === word) {
+        locked = true;
+        if (!wrong) run.firstTry++;
+        b.classList.add('right');
+        chime(true);
+        hint.textContent = praise() + ' 🎉';
+        hush();
+        await say(word.fr);
+        if (!alive(t)) return;
+        await say(hint.textContent.replace(' 🎉', ''), 'nl');
+        if (alive(t)) next(run);
+      } else {
+        wrong = true;
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        chime(false);
+        hint.textContent = 'Oeps, nog een keer! 🙂';
+        locked = true;
+        await say(opt.fr);
+        if (!alive(t)) return;
+        await ask();
+      }
+    };
+    choices.append(b);
+  }
+  replay.onclick = ask;
+  stage.append(hint, choices, replay);
+  wait(300).then(() => alive(t) && ask());
+}
+
+// ---------- end of lesson ----------
+function renderDone(run) {
+  token++;
+  const ratio = run.firstTry / Math.max(run.scored, 1);
+  const stars = ratio >= 0.85 ? 3 : ratio >= 0.55 ? 2 : 1;
+  const id = run.lesson.id;
+  store.data.stars[id] = Math.max(store.data.stars[id] || 0, stars);
+  store.save();
+
+  app.innerHTML = '';
+  const stage = el(`<div class="stage">
+      <div class="mascot" style="font-size:120px">🐸</div>
+      <div class="done-stars pop">${starsHtml(stars)}</div>
+      <div class="hint">Bravo! Les klaar!</div>
+      <div class="row">
+        <button class="big-btn" aria-label="Nog een keer">🔁</button>
+        <button class="big-btn go" aria-label="Naar huis">🏠</button>
+      </div>
+    </div>`);
+  const [again, home] = stage.querySelectorAll('.row button');
+  again.onclick = () => startLesson(run.lesson);
+  home.onclick = renderHome;
+  app.append(stage);
+  chime(true);
+  confetti();
+  say('Bravo! Super goed gedaan!', 'nl');
+}
+
+function confetti() {
+  const bits = ['🎉', '⭐', '🎈', '🌟', '💛', '🐸'];
+  for (let i = 0; i < 28; i++) {
+    const c = el(`<div class="confetti">${bits[i % bits.length]}</div>`);
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.animationDuration = 2 + Math.random() * 2 + 's';
+    c.style.animationDelay = Math.random() * 0.8 + 's';
+    document.body.append(c);
+    setTimeout(() => c.remove(), 5000);
+  }
+}
+
+// ---------- boot ----------
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+renderHome();
