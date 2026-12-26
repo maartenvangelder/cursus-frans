@@ -29,11 +29,19 @@ if ('speechSynthesis' in window) {
 async function voicesReady() {
   for (let i = 0; i < 15 && !voices.length; i++) { await wait(100); loadVoices(); }
 }
-// Best voice first: right country, then on-device (works offline), then Google's network voices.
+// Best voice first: right country, then the most natural sounding, then on-device (works offline).
+const GOOD_VOICE = /premium|enhanced|verbeterd|natural|neural/i;
+const ROBOT_VOICE = /eloquence|\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i; // Apple's old-style voices
+function voiceQuality(v) {
+  const id = `${v.name} ${v.voiceURI || ''}`;
+  if (GOOD_VOICE.test(id)) return 3;
+  if (/google/i.test(id)) return 2;
+  return ROBOT_VOICE.test(id) ? 0 : 1;
+}
 function rankVoices(lang) {
   const exact = lang === 'fr' ? 'fr-fr' : 'nl-nl';
   const code = (v) => v.lang.replace('_', '-').toLowerCase();
-  const score = (v) => (code(v) === exact ? 4 : 0) + (v.localService ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
+  const score = (v) => (code(v) === exact ? 10 : 0) + voiceQuality(v) * 2 + (v.localService ? 1 : 0);
   return voices.filter((v) => code(v).startsWith(lang)).sort((a, b) => score(b) - score(a));
 }
 
@@ -322,6 +330,10 @@ function renderSettings() {
         ? 'Uit: je kind zegt het hardop en jij tikt op ✅. Handig als de microfoon het niet goed verstaat.'
         : 'Deze browser kan geen spraak herkennen. Je kind zegt het hardop en jij tikt op ✅.'}
         ${mic.off ? `<br><strong>Nu uit: ${micReason(mic.off)}.</strong>` : ''}</small>
+      <p>Franse stem: <strong id="voice-fr">...</strong><br>Nederlandse stem: <strong id="voice-nl">...</strong></p>
+      <p><small>Klinkt de stem als een computer? Op een iPhone kun je gratis een betere downloaden: Instellingen → Toegankelijkheid →
+        Gesproken materiaal → Stemmen → Frans. Kies een stem uit Frankrijk met "Verbeterd" of "Premium" erbij, bijvoorbeeld
+        Audrey of Thomas. Open de app daarna opnieuw; staat de naam hierboven, dan gebruikt de app hem.</small></p>
       <p><small>Onder elk Frans woord staat in Nederlandse klanken hoe je het ongeveer zegt. De n in woorden als
         <em>bon</em>-zjoer en la-<em>pen</em> hoor je bijna niet: die klank gaat door de neus. Luister met 🔊 hoe het echt klinkt.</small></p>
       <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
@@ -331,6 +343,12 @@ function renderSettings() {
       <p><button class="text-btn" id="back">⬅️ Terug</button></p>
     </div></div>`);
   panel.querySelector('#mic').onchange = (e) => { store.data.settings.mic = e.target.checked; store.save(); mic.off = null; mic.hiccups = 0; };
+  voicesReady().then(() => {
+    for (const lang of ['fr', 'nl']) {
+      const [best] = rankVoices(lang);
+      panel.querySelector(`#voice-${lang}`).textContent = best ? `${best.name} (${best.lang})` : 'geen stem gevonden op dit apparaat';
+    }
+  });
   panel.querySelector('#test').onclick = () => say('Bonjour! Je suis Coco la grenouille.');
   panel.querySelector('#reset').onclick = () => {
     if (confirm('Alle sterren wissen?')) { store.data.stars = {}; store.save(); }

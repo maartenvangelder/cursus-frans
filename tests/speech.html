@@ -61,6 +61,25 @@ async function test(name, script, body) {
 const opened = (r) => { r.fire('start'); r.fire('audiostart'); };
 
 async function runAll() {
+  await test('stemkeuze', null, async (a, is) => {
+    const best = (lang, ...list) => {
+      a.w.testVoices = list.map(([name, code, localService = true, voiceURI = name]) => ({ name, lang: code, localService, voiceURI }));
+      return a.w.eval(`voices = testVoices; rankVoices('${lang}').map((v) => v.name)`);
+    };
+    const fr = best('fr', ['Eddy (Frans)', 'fr-FR'], ['Thomas', 'fr-FR'], ['Google français', 'fr-FR', false], ['Audrey (Premium)', 'fr-FR'], ['Amélie (Premium)', 'fr-CA'], ['Anna', 'de-DE']);
+    is(fr.join() === 'Audrey (Premium),Google français,Thomas,Eddy (Frans),Amélie (Premium)', `verkeerde volgorde: ${fr}`);
+    for (const mark of ['Enhanced', 'Verbeterd', 'Natural', 'Neural']) {
+      is(best('nl', ['Google Nederlands', 'nl-NL', false], ['Ellen (Premium)', 'nl-BE'], [`Xander (${mark})`, 'nl_NL'])[0] === `Xander (${mark})`, `${mark} niet eerst`);
+    }
+    is(best('fr', ['Google français', 'fr-FR', false], ['Marie', 'fr-FR', true, 'com.apple.voice.premium.fr-FR.Marie'])[0] === 'Marie', 'kwaliteit in voiceURI genegeerd');
+    is(best('fr').length === 0, 'lege lijst geeft een stem');
+    a.w.eval("voices = [{ name: 'Audrey (Premium)', lang: 'fr-FR', localService: true }]; renderSettings()");
+    is(await until(() => /Audrey \(Premium\)/.test(a.w.document.querySelector('#voice-fr').textContent)), 'gekozen stem niet zichtbaar');
+    is(/geen stem/.test(a.w.document.querySelector('#voice-nl').textContent), 'ontbrekende stem niet gemeld');
+    const stage = a.w.document.querySelector('.stage');
+    is(stage.scrollHeight <= stage.clientHeight || a.w.getComputedStyle(stage).overflowY === 'auto', 'instellingen niet bereikbaar');
+    is(stage.scrollWidth <= stage.clientWidth, 'instellingen te breed');
+  });
   await test('goed, alleen tussenresultaat', (r) => setTimeout(() => { opened(r); r.fire('speechstart'); r.fire('result', result('le chat')); }, 20),
     async (a, is) => { await a.mic(); is(await until(a.done), 'gaat niet verder'); is(a.run.firstTry === 1, 'telt niet als goed'); is(a.state.aborts > 0, 'microfoon blijft open'); });
   await test('microfoon opent traag', (r) => setTimeout(() => { opened(r); setTimeout(() => r.fire('result', result('chat')), 300); }, 350),
