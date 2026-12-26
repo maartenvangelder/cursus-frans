@@ -47,6 +47,25 @@ function checkStage(where, doc) {
   if (stage.scrollHeight > stage.clientHeight && !canScroll) failures.push(`${where}: onderkant onbereikbaar`);
 }
 
+// Lesson content: complete, unambiguous, and no answer that also passes for another word.
+let checkedContent = false;
+function checkContent(w) {
+  checkedContent = true;
+  const lessons = w.eval('LESSONS');
+  const matches = w.eval('matches');
+  if (new Set(lessons.map((l) => l.id)).size !== lessons.length) failures.push('dubbele les-id');
+  for (const l of lessons) {
+    if (l.words.length !== 4) failures.push(`${l.title}: geen 4 woorden`);
+    if (new Set(l.words.map((x) => x.emoji)).size !== l.words.length) failures.push(`${l.title}: dubbel plaatje`);
+    for (const x of l.words) {
+      checks++;
+      if (!/^[a-zè]+([ -][a-zè]+)*$/.test(x.sound || '')) failures.push(`${x.fr}: uitspraakhulp ontbreekt of heeft vreemde tekens`);
+      if (!matches(x, [x.fr])) failures.push(`${x.fr}: herkent zichzelf niet`);
+      for (const y of l.words) if (y !== x && matches(x, [y.fr])) failures.push(`${x.fr}: keurt ook "${y.fr}" goed`);
+    }
+  }
+}
+
 async function run() {
   for (const [width, height, name] of SIZES) {
     const frame = document.createElement('iframe');
@@ -61,6 +80,7 @@ async function run() {
     style.textContent = '* { animation: none !important; }';
     w.document.head.append(style);
     const numbers = Array.from({ length: 10 }, (_, i) => ({ fr: 'x', nl: 'x', emoji: '⭐'.repeat(i + 1) }));
+    if (!checkedContent) checkContent(w);
     const words = [...numbers, ...w.eval('LESSONS').flatMap((l) => l.words)];
     for (const word of words) {
       const where = `${name} ${width}x${height}, ${word.emoji}`;
@@ -76,6 +96,16 @@ async function run() {
       for (const card of cards) check(`${where} (kiezen)`, card, expected.find((e) => count(e) === count(card.textContent)) || word.emoji);
       if (!cards.some((c) => c.textContent.trim() === word.emoji)) failures.push(`${where}: goede antwoord ontbreekt`);
       checkStage(`${where} (kiezen)`, w.document);
+      // On normal screens the buttons must be in view without scrolling.
+      w.eval('mic.off = null');
+      w.stepSpeak({ ...lessonRun, steps: [{}] }, word, w.shell(lessonRun), -1);
+      const stage = w.document.querySelector('.stage');
+      if (height >= 600 && stage.scrollHeight > stage.clientHeight) failures.push(`${where} (nazeggen): knoppen vallen ${stage.scrollHeight - stage.clientHeight}px buiten beeld`);
+      if (word.sound) {
+        const s = w.document.querySelector('.card .sound').getBoundingClientRect();
+        const c = w.document.querySelector('.card').getBoundingClientRect();
+        if (s.left < c.left || s.right > c.right || s.bottom > c.bottom) failures.push(`${where}: uitspraak steekt uit de kaart`);
+      }
       w.eval("mic.off = 'service-not-allowed'"); // the fullest version of this screen
       w.stepSpeak({ ...lessonRun, steps: [{}] }, word, w.shell(lessonRun), -1);
       w.document.querySelectorAll('[hidden]').forEach((n) => { n.hidden = false; });

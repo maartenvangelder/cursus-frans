@@ -275,6 +275,8 @@ function pictureHtml(emoji) {
   const cells = parts.map((p) => `<span class="cell"><span class="glyph">${p}</span></span>`).join('');
   return `<span class="picture" style="--cols:${cols};--rows:${rows}">${cells}</span>`;
 }
+// The French word with its pronunciation in Dutch letters underneath.
+const wordHtml = (word) => `<div class="word" lang="fr">${word.fr}</div>${word.sound ? `<div class="sound">${word.sound}</div>` : ''}`;
 function starsHtml(n) {
   return [0, 1, 2].map((i) => `<span class="${i < n ? '' : 'star-off'}">⭐</span>`).join('');
 }
@@ -320,6 +322,8 @@ function renderSettings() {
         ? 'Uit: je kind zegt het hardop en jij tikt op ✅. Handig als de microfoon het niet goed verstaat.'
         : 'Deze browser kan geen spraak herkennen. Je kind zegt het hardop en jij tikt op ✅.'}
         ${mic.off ? `<br><strong>Nu uit: ${micReason(mic.off)}.</strong>` : ''}</small>
+      <p><small>Onder elk Frans woord staat in Nederlandse klanken hoe je het ongeveer zegt. De n in woorden als
+        <em>bon</em>-zjoer en la-<em>pen</em> hoor je bijna niet: die klank gaat door de neus. Luister met 🔊 hoe het echt klinkt.</small></p>
       <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
          <button class="text-btn" id="reset">Sterren wissen</button></p>
       <p><button class="text-btn" id="check">🩺 Test geluid en microfoon</button></p>
@@ -417,7 +421,7 @@ function renderStep(run) {
 
 // 1. Introduce a new word: picture, Dutch meaning, French word.
 function stepIntro(run, word, stage, t) {
-  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div><div class="word">${word.fr}</div></button>`);
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div>${wordHtml(word)}</button>`);
   const row = el(`<div class="row">
       <button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
       <button class="big-btn go" aria-label="Verder" disabled>➡️</button>
@@ -445,7 +449,7 @@ function stepSpeak(run, word, stage, t) {
   const withMic = useMic();
   let tries = 0;
   if (!run.steps[run.i].counted) { run.steps[run.i].counted = true; run.scored++; }
-  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div><div class="word">${word.fr}</div></button>`);
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div>${wordHtml(word)}</button>`);
   const hint = el('<div class="hint">Luister goed... 👂</div>');
   const row = el('<div class="row"></div>');
   const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');

@@ -8,6 +8,7 @@ Je hoeft er niet voor te kunnen lezen: alles werkt met plaatjes en gesproken uit
 Elke les heeft 4 woorden en duurt ongeveer 3 minuten:
 
 1. **Kennismaken**: je ziet een plaatje, hoort het Nederlandse woord en daarna het Franse.
+   Onder het Franse woord staat de uitspraak in Nederlandse klanken (*bonjour*: bon-zjoer).
 2. **Zeg het na**: het kind zegt het woord in de microfoon. Bij een uitspraak die er een beetje op lijkt, telt het al als goed.
    Na 3 pogingen gaat de les toch verder, zodat een kind nooit vastloopt.
 3. **Luister en kies**: het kind hoort het Franse woord en tikt op het juiste plaatje.
