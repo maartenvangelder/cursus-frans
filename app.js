@@ -171,6 +171,16 @@ function el(html) {
   t.innerHTML = html.trim();
   return t.content.firstElementChild;
 }
+// Splits on what a person sees as one picture, so a family emoji stays whole.
+const graphemes = (s) => [...new Intl.Segmenter('nl', { granularity: 'grapheme' }).segment(s)].map((x) => x.segment);
+// Lays any number of emoji out in rows; each cell scales its emoji, so the box never overflows.
+function pictureHtml(emoji) {
+  const parts = graphemes(emoji);
+  const cols = Math.ceil(Math.sqrt(parts.length));
+  const rows = Math.ceil(parts.length / cols);
+  const cells = parts.map((p) => `<span class="cell"><span class="glyph">${p}</span></span>`).join('');
+  return `<span class="picture" style="--cols:${cols};--rows:${rows}">${cells}</span>`;
+}
 function starsHtml(n) {
   return [0, 1, 2].map((i) => `<span class="${i < n ? '' : 'star-off'}">⭐</span>`).join('');
 }
@@ -307,7 +317,7 @@ function renderStep(run) {
 
 // 1. Introduce a new word: picture, Dutch meaning, French word.
 function stepIntro(run, word, stage, t) {
-  const card = el(`<button class="card pop"><div class="pic">${word.emoji}</div><div class="word">${word.fr}</div></button>`);
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div><div class="word">${word.fr}</div></button>`);
   const row = el(`<div class="row">
       <button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
       <button class="big-btn go" aria-label="Verder" disabled>➡️</button>
@@ -335,7 +345,7 @@ function stepSpeak(run, word, stage, t) {
   const useMic = SR && store.data.settings.mic;
   let tries = 0;
   run.scored++;
-  const card = el(`<button class="card pop"><div class="pic">${word.emoji}</div><div class="word">${word.fr}</div></button>`);
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div><div class="word">${word.fr}</div></button>`);
   const hint = el('<div class="hint">Luister goed... 👂</div>');
   const row = el('<div class="row"></div>');
   const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');
@@ -425,7 +435,7 @@ function stepPick(run, word, stage, t) {
     locked = false;
   };
   for (const opt of options) {
-    const b = el(`<button class="choice${[...opt.emoji].length > 2 ? ' small' : ''}">${opt.emoji}</button>`);
+    const b = el(`<button class="choice">${pictureHtml(opt.emoji)}</button>`);
     b.onclick = async () => {
       if (locked) return;
       if (opt === word) {

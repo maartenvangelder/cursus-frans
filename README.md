@@ -23,6 +23,16 @@ python3 -m http.server 8000
 # open daarna http://localhost:8000 in Chrome
 ```
 
+## Testen
+
+```sh
+node tests/layout.test.js
+```
+
+Dit opent de echte app in Chrome zonder venster en controleert op elke schermmaat of alle plaatjes (1 tot en met 10 sterren
+en elk woord uit `lessons.js`) binnen hun kaart passen. Draai de test na elke wijziging in lessen, kaarten of vormgeving.
+Staat Chrome op een andere plek, geef die dan mee met `CHROME=/pad/naar/chrome`.
+
 ## Techniek
 
 - `lessons.js`: de inhoud van de lessen (woorden, plaatjes en toegestane varianten bij herkenning).

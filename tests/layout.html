@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Layout test</title>
+<pre id="result">bezig</pre>
+<script>
+// Renders the real app at several sizes and checks that every picture fits its card.
+const SIZES = [
+  [1366, 640, 'Chromebook'], [1280, 600, 'Chromebook klein'], [683, 320, 'Chromebook 200% zoom'],
+  [768, 1024, 'tablet'], [412, 915, 'telefoon groot'], [375, 667, 'telefoon'], [320, 568, 'telefoon klein'], [667, 375, 'telefoon liggend'],
+];
+const failures = [];
+let checks = 0;
+const count = (s) => [...new Intl.Segmenter('nl', { granularity: 'grapheme' }).segment(s.trim())].length;
+
+function check(where, box, emoji) {
+  checks++;
+  const doc = box.ownerDocument;
+  const view = doc.documentElement.clientWidth;
+  const b = box.getBoundingClientRect();
+  if (b.left < 0 || b.right > view) failures.push(`${where}: kaart valt buiten het scherm`);
+  if (count(box.textContent) !== count(emoji)) failures.push(`${where}: verkeerd aantal plaatjes`);
+  const walker = doc.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const rects = [];
+  while (walker.nextNode()) {
+    if (!walker.currentNode.data.trim()) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(walker.currentNode);
+    rects.push(...range.getClientRects());
+  }
+  for (const r of rects) {
+    if (r.width < 8) failures.push(`${where}: plaatje te klein (${r.width.toFixed(0)}px)`);
+    if (r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom) {
+      failures.push(`${where}: plaatje steekt uit de kaart`);
+      break;
+    }
+  }
+  const overlap = rects.some((p, i) => rects.some((q, j) => j > i
+    && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1));
+  if (overlap) failures.push(`${where}: plaatjes overlappen`);
+}
+
+function checkStage(where, doc) {
+  const stage = doc.querySelector('.stage');
+  if (stage.scrollWidth > stage.clientWidth) failures.push(`${where}: scherm is te breed`);
+  if (stage.firstElementChild.getBoundingClientRect().top < stage.getBoundingClientRect().top - 1) failures.push(`${where}: bovenkant onbereikbaar`);
+  const canScroll = ['auto', 'scroll'].includes(doc.defaultView.getComputedStyle(stage).overflowY);
+  if (stage.scrollHeight > stage.clientHeight && !canScroll) failures.push(`${where}: onderkant onbereikbaar`);
+}
+
+async function run() {
+  for (const [width, height, name] of SIZES) {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = `width:${width}px;height:${height}px;border:0`;
+    frame.src = '../index.html';
+    document.body.append(frame);
+    await new Promise((r) => { frame.onload = r; });
+    const w = frame.contentWindow;
+    w.say = async () => ({ ok: true, log: [] });
+    w.hush = () => {};
+    const style = w.document.createElement('style');
+    style.textContent = '* { animation: none !important; }';
+    w.document.head.append(style);
+    const numbers = Array.from({ length: 10 }, (_, i) => ({ fr: 'x', nl: 'x', emoji: '⭐'.repeat(i + 1) }));
+    const words = [...numbers, ...w.eval('LESSONS').flatMap((l) => l.words)];
+    for (const word of words) {
+      const where = `${name} ${width}x${height}, ${word.emoji}`;
+      const others = numbers.filter((n) => n !== word).slice(-2);
+      const lessonRun = { lesson: { id: 'x', words: [word, ...others] }, steps: [1], i: 0, scored: 0, firstTry: 0 };
+      w.stepIntro(lessonRun, word, w.shell(lessonRun), -1);
+      check(`${where} (uitleg)`, w.document.querySelector('.card .pic'), word.emoji);
+      checkStage(`${where} (uitleg)`, w.document);
+      w.stepPick(lessonRun, word, w.shell(lessonRun), -1);
+      const cards = [...w.document.querySelectorAll('.choice')];
+      if (cards.length !== 3) failures.push(`${where}: geen drie kaarten`);
+      const expected = [word, ...others].map((x) => x.emoji);
+      for (const card of cards) check(`${where} (kiezen)`, card, expected.find((e) => count(e) === count(card.textContent)) || word.emoji);
+      if (!cards.some((c) => c.textContent.trim() === word.emoji)) failures.push(`${where}: goede antwoord ontbreekt`);
+      checkStage(`${where} (kiezen)`, w.document);
+    }
+    w.renderDone({ lesson: { id: 'x' }, scored: 1, firstTry: 1 });
+    checkStage(`${name} ${width}x${height} (einde)`, w.document);
+    const viewport = w.document.querySelector('meta[name=viewport]').content;
+    if (/user-scalable\s*=\s*(no|0)|maximum-scale/.test(viewport)) failures.push('inzoomen is geblokkeerd (WCAG 1.4.4)');
+    frame.remove();
+  }
+}
+run().catch((e) => failures.push('test kapot: ' + e.stack)).then(() => {
+  document.getElementById('result').textContent = JSON.stringify({ checks, failures: [...new Set(failures)] });
+  document.title = 'klaar';
+  fetch('/done', { method: 'POST', body: document.getElementById('result').textContent });
+});
+</script>
