@@ -1,0 +1,63 @@
+# Didactiek van Frans met Coco
+
+Hoe de app kinderen van ongeveer 6 tot 10 jaar Frans leert, en waarom. Leg een nieuwe les of schermwijziging hiernaast.
+
+## Uitgangspunten
+
+- **Eerst horen, dan herkennen, dan zeggen, dan gebruiken.** Een kind hoeft een woord nooit meteen zelf te zeggen.
+- **Kleine stapjes.** Een les heeft 4 tot 6 nieuwe woorden en duurt 5 tot 10 minuten.
+- **Ophalen werkt beter dan opnieuw zien**, en gespreid herhalen werkt beter dan alles in een keer.
+- **Mixen.** Oude woorden komen terug tussen de nieuwe, ook uit andere lessen.
+- **Woorden in een zinnetje:** *un chat*, *c'est un chat*, *le chat est noir*.
+- **Lidwoorden vanaf het begin.** Mannelijk (*le, un*) is paars met een driehoekje, vrouwelijk (*la, une*) is groen met een rondje.
+  Er is dus altijd ook een vorm, voor wie kleuren slecht ziet.
+- **Nooit straffen.** Fout betekent: het goede antwoord nog eens horen, en het woord komt vaker terug. Sterren gaan er nooit af.
+
+## Een les
+
+| Stap | Wat het kind doet |
+| --- | --- |
+| 1. Ontdekken | Plaatje, Nederlands, Frans en de uitspraakhulp, een woord tegelijk |
+| 2. Herkennen | "Waar is…?" met eerst 2, dan 3, dan 4 plaatjes |
+| 3. Zeggen | Nazeggen in de microfoon, of hardop en dan ✅ |
+| 4. Gebruiken | Een zinnetje, vaak als antwoord op een vraag van Coco |
+| 5. Afsluiten | Een mix van 3 nieuwe woorden en hooguit 3 oude |
+
+## Herhalen
+
+Elk woord heeft per kind een niveau van 0 (nieuw) tot 5.
+
+| Niveau | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Komt terug na | 0 dagen | 1 dag | 3 dagen | 7 dagen | 14 dagen |
+
+- **Goed** is een niveau omhoog, maar alleen als het woord aan de beurt was. Tien keer achter elkaar oefenen is geen onthouden.
+- **Fout** is terug naar niveau 1. Het woord komt in dezelfde ronde nog eens langs.
+- Alleen het eerste antwoord op een woord telt in een ronde.
+- **De spraakherkenning verlaagt nooit een niveau.** Die verstaat kinderen vaak slecht. Lukt het twee keer niet, dan hoort het kind
+  het antwoord en zegt het zelf of het klopte.
+- **Herhalen met Coco** geeft 8 tot 12 vragen (minder als er nog geen 8 woorden geleerd zijn): eerst wat aan de beurt is, aangevuld met
+  de zwakste woorden. Niveau 1 is luisteren, vanaf niveau 2 komt zelf zeggen erbij en vanaf niveau 3 lezen.
+
+## Sterren en volgorde
+
+- 1 ster: les gedaan. 2 sterren: alle woorden minstens niveau 2. 3 sterren: alle woorden minstens niveau 3.
+- Drie sterren kan dus niet op een dag. Dat is de bedoeling.
+- Een les gaat open als de vorige gedaan is. Ouders kunnen bij ⚙️ alles openzetten.
+- De app telt oefendagen, maar geen reeks die kan breken.
+
+## Werelden
+
+De lessen staan in werelden, zie `WORLDS` in `lessons.js`. Een wereld kan eindigen met een Coco-verhaal: vijf zinnen met woorden uit
+die wereld en eerdere werelden, en daarna drie vragen. De vraag is Nederlands, het antwoord een plaatje, en daarna klinkt de Franse zin nog eens.
+
+## Profielen en privacy
+
+Elk kind heeft een naam en een dier. Alles staat alleen op het apparaat (localStorage), zonder account of server.
+De oude voortgang (`cursus-frans-v1`) blijft staan en is bij elk nieuw profiel over te nemen, want vroeger deelden kinderen een set sterren.
+
+## Bewuste keuzes
+
+- **Geen dagen van de week.** Daar bestaat geen plaatje van dat een kind herkent.
+- **Een gepubliceerde les krijgt geen extra woorden**, anders zeggen de sterren iets over woorden die het kind nooit zag. Maak een nieuwe les.
+- **De Franse tekst is de sleutel van de voortgang.** Een woord anders schrijven wist dus wat een kind ervan wist.

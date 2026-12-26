@@ -1,18 +1,14 @@
 'use strict';
 
 const app = document.getElementById('app');
-const STORE_KEY = 'cursus-frans-v1';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 // ---------- persistent state ----------
 const store = (() => {
-  let data = {};
-  try { data = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { data = {}; }
-  data.stars ||= {};
-  data.settings ||= { mic: !!SR };
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(data));
-  return { data, save };
+  const { data, legacy } = Progress.load(window.localStorage);
+  return { data, legacy, save: () => Progress.save(window.localStorage, data) };
 })();
+let profile = null; // the child that is playing
 
 // Every new screen bumps the token, so stale async speech sequences stop.
 let token = 0;
@@ -229,7 +225,7 @@ function micFailed(error) {
   return true;
 }
 
-const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+const norm = (s) => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 function stripArticle(s) {
@@ -252,6 +248,8 @@ const similar = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1
 
 // Young children pronounce imperfectly; we're deliberately generous.
 function matches(word, heard) {
+  // Phrases that differ in one word ("il y a deux chiens") must contain that word.
+  if (word.strict && !heard.some((h) => norm(h).split(' ').some((w) => word.strict.map(norm).some((x) => w === x || (x.length > 3 && similar(w, x) >= 0.7))))) return false;
   const full = norm(word.fr);
   const targets = [full, stripArticle(full), ...(word.accept || []).map(norm)];
   return heard.some((h) => {
@@ -283,47 +281,137 @@ function pictureHtml(emoji) {
   const cells = parts.map((p) => `<span class="cell"><span class="glyph">${p}</span></span>`).join('');
   return `<span class="picture" style="--cols:${cols};--rows:${rows}">${cells}</span>`;
 }
-// The French word with its pronunciation in Dutch letters underneath.
-const wordHtml = (word) => `<div class="word" lang="fr">${word.fr}</div>${word.sound ? `<div class="sound">${word.sound}</div>` : ''}`;
-function starsHtml(n) {
-  return [0, 1, 2].map((i) => `<span class="${i < n ? '' : 'star-off'}">⭐</span>`).join('');
+// Articles get a colour and a shape per gender (le/un, la/une); l' only when the word tells its gender.
+const ARTICLES = { le: 'm', un: 'm', la: 'f', une: 'f' };
+function frenchHtml(item) {
+  const mark = (article, gender) => `<span class="article ${gender}">${article}</span>`;
+  if (item.gender && item.fr.startsWith("l'")) return mark("l'", item.gender) + item.fr.slice(2);
+  if (!item.gender && !item.fr.includes(' ')) return item.fr; // "un" as a number is no article
+  return item.fr.split(' ').map((part) => (ARTICLES[part.toLowerCase()] ? mark(part, ARTICLES[part.toLowerCase()]) : part)).join(' ');
 }
+// The French words with their pronunciation in Dutch letters underneath.
+const wordHtml = (item) => `<div class="word" lang="fr">${frenchHtml(item)}</div>${item.sound ? `<div class="sound">${item.sound}</div>` : ''}`;
+const starsHtml = (n) => `<span role="img" aria-label="${n} van 3 sterren">${[0, 1, 2].map((i) => `<span class="${i < n ? '' : 'star-off'}">⭐</span>`).join('')}</span>`;
 const PRAISE = ['Goed zo!', 'Super!', 'Knap hoor!', 'Bravo!', 'Wauw!'];
 const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
+const today = () => Progress.dayNumber();
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// ---------- profiles ----------
+const ANIMALS = [['🐱', 'kat'], ['🐶', 'hond'], ['🐰', 'konijn'], ['🦊', 'vos'], ['🐼', 'panda'], ['🦁', 'leeuw'], ['🐵', 'aap'], ['🦄', 'eenhoorn']];
+
+function clearScreen() {
+  token++;
+  hush();
+  app.innerHTML = '';
+}
+function chooseProfile(p) {
+  profile = p;
+  store.data.lastProfile = p.id;
+  store.save();
+  renderHome();
+}
+function renderProfiles() {
+  if (!store.data.profiles.length) return renderNewProfile();
+  clearScreen();
+  const stage = el('<div class="stage"><h1 class="title">Wie gaat er spelen?</h1><div class="choices profiles"></div></div>');
+  const list = stage.querySelector('.choices');
+  for (const p of store.data.profiles) {
+    const b = el('<button class="profile"><span class="animal"></span><span class="who"></span></button>');
+    b.querySelector('.animal').textContent = p.animal;
+    b.querySelector('.who').textContent = p.name;
+    b.onclick = () => chooseProfile(p);
+    list.append(b);
+  }
+  const add = el('<button class="profile"><span class="animal">➕</span><span class="who">Nieuw</span></button>');
+  add.onclick = renderNewProfile;
+  list.append(add);
+  app.append(stage);
+}
+function renderNewProfile() {
+  clearScreen();
+  const stage = el(`<div class="stage"><form class="panel">
+      <h1 class="title">Wie ben jij?</h1>
+      <label class="field">Je naam <input id="name" maxlength="14" autocomplete="off" required></label>
+      <fieldset><legend>Kies je dier</legend><div class="animals">${ANIMALS.map(([a, n], i) => `<label class="animal-choice">
+        <input type="radio" name="animal" value="${a}" aria-label="${n}" ${i ? '' : 'checked'}><span>${a}</span></label>`).join('')}</div></fieldset>
+      ${store.legacy ? '<label><input type="checkbox" id="takeover" checked> Ik heb hier al eerder gespeeld: neem de sterren mee</label>' : ''}
+      <p><button class="text-btn main" type="submit">Spelen!</button>
+        ${store.data.profiles.length ? '<button class="text-btn" type="button" id="cancel">⬅️ Terug</button>' : ''}</p>
+      <small>Je naam en sterren blijven op dit apparaat.</small>
+    </form></div>`);
+  const form = stage.querySelector('form');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const name = form.querySelector('#name').value.trim().slice(0, 14);
+    if (!name) { form.querySelector('#name').focus(); return; }
+    const p = Progress.newProfile(name, form.querySelector('[name=animal]:checked').value);
+    if (form.querySelector('#takeover')?.checked) Progress.takeOver(p, store.legacy, LESSONS, today());
+    store.data.profiles.push(p);
+    chooseProfile(p);
+  };
+  const cancel = form.querySelector('#cancel');
+  if (cancel) cancel.onclick = renderProfiles;
+  app.append(stage);
+}
 
 // ---------- home ----------
 function renderHome() {
-  token++;
-  hush();
-  app.innerHTML = '';
-  const header = el(`<div class="home-header">
-      <div><span class="mascot">🐸</span> <h1 style="display:inline">Frans met Coco</h1></div>
-      <button class="icon-btn" aria-label="Instellingen voor ouders">⚙️</button>
-    </div>`);
+  if (!profile) return renderProfiles();
+  clearScreen();
+  const header = el(`<header class="home-header">
+      <div class="brand"><button class="mascot" aria-label="Coco">🐸</button><h1>Frans met Coco</h1></div>
+      <div class="brand"><button class="who-btn" aria-label="Andere speler kiezen"></button>
+      <button class="icon-btn" aria-label="Instellingen voor ouders">⚙️</button></div>
+    </header>`);
+  header.querySelector('.who-btn').textContent = `${profile.animal} ${profile.name}`;
+  header.querySelector('.who-btn').onclick = renderProfiles;
   header.querySelector('.icon-btn').onclick = renderSettings;
   header.querySelector('.mascot').onclick = () => say('Bonjour! Ik ben Coco. Kies maar een plaatje!', 'nl');
-  app.append(header);
+  const main = el('<div class="home"></div>');
+  app.append(header, main);
 
-  const grid = el('<div class="lesson-grid"></div>');
-  for (const lesson of LESSONS) {
-    const tile = el(`<button class="lesson-tile" style="background:${lesson.color}">
-        <div class="big">${lesson.emoji}</div>
-        <div class="name">${lesson.title}</div>
-        <div class="stars">${starsHtml(store.data.stars[lesson.id] || 0)}</div>
-      </button>`);
-    tile.onclick = () => startLesson(lesson);
-    grid.append(tile);
+  const learned = Progress.learnedWords(profile, LESSONS).length;
+  const due = Progress.dueWords(profile, LESSONS, today()).length;
+  const review = el(`<button class="review" ${learned ? '' : 'disabled'}><span class="big">🔁</span><span><strong>Herhalen met Coco</strong><br>${
+    !learned ? 'Doe eerst een les' : due ? `${plural(due, 'woord wil', 'woorden willen')} je weer zien` : 'Alles is bij! Oefenen mag altijd'}</span></button>`);
+  review.onclick = startReview;
+  main.append(review);
+  if (profile.days.length) main.append(el(`<p class="days">🌱 Al ${plural(profile.days.length, 'dag', 'dagen')} geoefend</p>`));
+
+  for (const world of WORLDS) {
+    const section = el(`<section><h2>${world.emoji} ${world.title}</h2><div class="lesson-grid"></div></section>`);
+    const grid = section.querySelector('.lesson-grid');
+    for (const id of world.lessons) {
+      const index = LESSONS.findIndex((l) => l.id === id);
+      const lesson = LESSONS[index];
+      const open = store.data.settings.allOpen || Progress.isOpen(profile, LESSONS, index);
+      const tile = el(`<button class="lesson-tile" style="--tile:${lesson.color}" ${open ? '' : 'disabled'}>
+          <span class="big">${lesson.emoji}</span><span class="name">${lesson.title}</span>
+          <span class="stars">${open ? starsHtml(profile.lessons[id] || 0) : '🔒 <span class="hidden-text">nog dicht</span>'}</span>
+        </button>`);
+      tile.onclick = () => startLesson(lesson);
+      grid.append(tile);
+    }
+    if (world.story) {
+      const open = store.data.settings.allOpen || storyOpen(world);
+      const tile = el(`<button class="lesson-tile story" ${open ? '' : 'disabled'}>
+          <span class="big">📖</span><span class="name">${world.story.title}</span>
+          <span class="stars">${open ? (profile.stories[world.id] ? '✅ gelezen' : 'Verhaal') : '🔒 <span class="hidden-text">nog dicht</span>'}</span>
+        </button>`);
+      tile.onclick = () => startStory(world);
+      grid.append(tile);
+    }
+    main.append(section);
   }
-  app.append(grid);
 }
+const storyOpen = (world) => world.lessons.every((id) => profile.lessons[id]);
 
 // ---------- settings (for parents) ----------
 function renderSettings() {
-  token++;
-  hush();
-  app.innerHTML = '';
+  clearScreen();
   const panel = el(`<div class="stage"><div class="panel">
-      <h2>Voor ouders</h2>
+      <h1 class="title">Voor ouders</h1>
       <label><input type="checkbox" id="mic" ${store.data.settings.mic ? 'checked' : ''} ${SR ? '' : 'disabled'}>
         Microfoon gebruiken bij "zeg het na"</label>
       <small>${SR
@@ -337,7 +425,13 @@ function renderSettings() {
       <p><small>Onder elk Frans woord staat in Nederlandse klanken hoe je het ongeveer zegt. De n in woorden als
         <em>bon</em>-zjoer en la-<em>pen</em> hoor je bijna niet: die klank gaat door de neus. Luister met 🔊 hoe het echt klinkt.</small></p>
       <p><button class="text-btn" id="test">🔊 Test Franse stem</button>
-         <button class="text-btn" id="reset">Sterren wissen</button></p>
+      </p>
+      <label><input type="checkbox" id="all-open" ${store.data.settings.allOpen ? 'checked' : ''}> Alle lessen openzetten</label>
+      <p><small>Lidwoorden hebben een vaste kleur en vorm: <span lang="fr"><span class="article m">le, un</span></span> is mannelijk,
+        <span lang="fr"><span class="article f">la, une</span></span> is vrouwelijk.</small></p>
+      <p><small>Sterren: 1 = les gedaan, 2 en 3 = de woorden ook na een paar dagen nog weten. Dat gaat via "Herhalen met Coco".
+        De voortgang staat alleen op dit apparaat; wie de browsergegevens wist, wist ook de sterren.</small></p>
+      ${profile ? '<p><button class="text-btn" id="rename">Naam wijzigen</button><button class="text-btn" id="reset">Deze speler verwijderen</button></p>' : ''}
       <p><button class="text-btn" id="check">🩺 Test geluid en microfoon</button></p>
       <pre id="report" role="status" style="white-space:pre-wrap;text-align:left"></pre>
       <p><button class="text-btn" id="back">⬅️ Terug</button></p>
@@ -350,9 +444,20 @@ function renderSettings() {
     }
   });
   panel.querySelector('#test').onclick = () => say('Bonjour! Je suis Coco la grenouille.');
-  panel.querySelector('#reset').onclick = () => {
-    if (confirm('Alle sterren wissen?')) { store.data.stars = {}; store.save(); }
-  };
+  panel.querySelector('#all-open').onchange = (e) => { store.data.settings.allOpen = e.target.checked; store.save(); };
+  if (profile) {
+    panel.querySelector('#rename').onclick = () => {
+      const name = (prompt('Nieuwe naam', profile.name) || '').trim().slice(0, 14);
+      if (name) { profile.name = name; store.save(); }
+    };
+    panel.querySelector('#reset').onclick = () => {
+      if (!confirm(`${profile.name} en alle sterren van deze speler verwijderen? Dit kan niet terug.`)) return;
+      store.data.profiles = store.data.profiles.filter((p) => p !== profile);
+      profile = null;
+      store.save();
+      renderHome();
+    };
+  }
   panel.querySelector('#check').onclick = (e) => runCheck(e.currentTarget, panel.querySelector('#report'));
   panel.querySelector('#back').onclick = renderHome;
   app.append(panel);
@@ -391,30 +496,66 @@ async function runCheck(button, report) {
 }
 
 // ---------- lesson ----------
-function buildSteps(lesson) {
-  const steps = [];
-  for (const w of lesson.words) {
-    steps.push({ type: 'intro', word: w });
-    steps.push({ type: 'speak', word: w });
-  }
-  const picks = shuffle([...lesson.words, ...shuffle(lesson.words).slice(0, 2)]);
-  for (const w of picks) steps.push({ type: 'pick', word: w });
-  // finish with one more speaking round in random order
-  for (const w of shuffle(lesson.words).slice(0, 2)) steps.push({ type: 'speak', word: w });
+// Fixed order: discover, recognise, say, use, and a closing mix with older words. See docs/didactiek.md.
+function buildLesson(lesson) {
+  const words = lesson.words;
+  const steps = words.map((word) => ({ type: 'intro', word }));
+  const picks = [...shuffle(words), ...shuffle(words).slice(0, 2)];
+  picks.forEach((word, i) => steps.push({ type: 'pick', word, options: 2 + Math.floor((i * 3) / picks.length) }));
+  for (const word of shuffle(words)) steps.push({ type: 'speak', word });
+  for (const word of lesson.phrases || []) steps.push({ type: 'phrase', word });
+  const old = profile ? Progress.mixIn(profile, LESSONS, lesson, today(), 3) : [];
+  steps.push(...shuffle([
+    ...shuffle(words).slice(0, 3).map((word) => ({ type: 'pick', word, options: 4 })),
+    ...old.map((word, i) => reviewStep(word, Progress.formFor(Progress.levelOf(profile, word.fr), i))),
+  ]));
   return steps;
 }
+const reviewStep = (word, form) => (form === 'recall' ? { type: 'recall', word } : { type: 'pick', word, options: 4, read: form === 'read' });
 
+const newRun = (kind, steps, extra) => ({ kind, steps, i: 0, seen: new Set(), grown: 0, again: {}, ...extra });
 function startLesson(lesson) {
-  const run = { lesson, steps: buildSteps(lesson), i: 0, scored: 0, firstTry: 0 };
   say(lesson.title, 'nl');
-  renderStep(run);
+  renderStep(newRun('lesson', buildLesson(lesson), { lesson }));
 }
+function startReview() {
+  const round = Progress.reviewRound(profile, LESSONS, today());
+  say('We gaan herhalen!', 'nl');
+  renderStep(newRun('review', round.map(({ word, form }) => reviewStep(word, form))));
+}
+function startStory(world) {
+  say(world.story.title, 'nl');
+  renderStep(newRun('story', [
+    ...world.story.lines.map((word) => ({ type: 'line', word })),
+    ...world.story.questions.map((word) => ({ type: 'question', word })),
+  ], { world }));
+}
+
+// Only the first answer to a word in a round counts for its level.
+function record(run, word, right) {
+  if (!profile || !run.seen || run.seen.has(word.fr)) return;
+  run.seen.add(word.fr);
+  const before = Progress.levelOf(profile, word.fr);
+  if (Progress.answer(profile, word.fr, right, today()) > before) run.grown++;
+  const lesson = LESSONS.find((l) => l.words.includes(word));
+  if (lesson) Progress.updateStars(profile, lesson);
+  store.save();
+}
+// A missed word comes back a few questions later, at most twice.
+function comeBack(run, word) {
+  if (!run.again || (run.again[word.fr] || 0) >= 2) return;
+  run.again[word.fr] = (run.again[word.fr] || 0) + 1;
+  run.steps.splice(Math.min(run.i + 3, run.steps.length), 0, { type: 'pick', word, options: 3 });
+}
+// Wrong options come from the word's own lesson: those pictures are known to differ clearly.
+const lessonOf = (run, word) => LESSONS.find((l) => l.words.includes(word)) || run.lesson;
+const siblings = (run, word) => lessonOf(run, word).words.filter((w) => w !== word);
 
 function shell(run) {
   app.innerHTML = '';
   const top = el(`<div class="topbar">
       <button class="icon-btn" aria-label="Stoppen">✖️</button>
-      <div class="progress"><div style="width:${(run.i / run.steps.length) * 100}%"></div></div>
+      <div class="progress" role="progressbar" aria-label="Voortgang" aria-valuemin="0" aria-valuemax="${run.steps.length}" aria-valuenow="${run.i}"><div style="width:${(run.i / run.steps.length) * 100}%"></div></div>
     </div>`);
   top.querySelector('.icon-btn').onclick = renderHome;
   app.append(top);
@@ -429,28 +570,39 @@ function next(run) {
   else renderStep(run);
 }
 
+const STEPS = {
+  intro: (...a) => stepIntro(...a), line: (...a) => stepIntro(...a), pick: (...a) => stepPick(...a), question: (...a) => stepQuestion(...a),
+  speak: (...a) => stepSpeak(...a), phrase: (...a) => stepSpeak(...a), recall: (...a) => stepSpeak(...a),
+};
 function renderStep(run) {
   token++;
   const t = token;
   const step = run.steps[run.i];
-  const stage = shell(run);
-  ({ intro: stepIntro, speak: stepSpeak, pick: stepPick })[step.type](run, step.word, stage, t);
+  STEPS[step.type](run, step.word, shell(run), t);
 }
 
-// 1. Introduce a new word: picture, Dutch meaning, French word.
+// 1. Discover: picture, Dutch meaning, French. Also used for the lines of a story.
 function stepIntro(run, word, stage, t) {
-  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div>${wordHtml(word)}</button>`);
+  const story = run.steps[run.i]?.type === 'line';
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div>${wordHtml(word)}<div class="meaning">${word.nl}</div></button>`);
   const row = el(`<div class="row">
       <button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
       <button class="big-btn go" aria-label="Verder" disabled>➡️</button>
     </div>`);
   const [replay, go] = row.querySelectorAll('button');
-  card.onclick = replay.onclick = () => { hush(); say(word.fr); };
+  card.onclick = replay.onclick = () => { hush(); say(word.fr); go.disabled = false; };
   go.onclick = () => { hush(); next(run); };
   stage.append(card, row);
   (async () => {
     await wait(300);
+    if (!alive(t)) return;
     hush();
+    if (story) {
+      await say(word.fr);
+      if (!alive(t)) return;
+      go.disabled = false;
+      return;
+    }
     await say(word.nl, 'nl');
     if (!alive(t)) return;
     await wait(200);
@@ -462,45 +614,69 @@ function stepIntro(run, word, stage, t) {
   })();
 }
 
-// 2. Say it yourself (speech recognition, or parent confirmation as fallback).
+// 3. Say it (word), 4. use it (phrase, after a question from Coco), or recall it from the picture alone.
 function stepSpeak(run, word, stage, t) {
+  const type = run.steps[run.i]?.type || 'speak';
+  const recall = type === 'recall';
   const withMic = useMic();
   let tries = 0;
-  if (!run.steps[run.i].counted) { run.steps[run.i].counted = true; run.scored++; }
-  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div>${wordHtml(word)}</button>`);
-  const hint = el('<div class="hint">Luister goed... 👂</div>');
+  const card = el(`<button class="card pop"><div class="pic">${pictureHtml(word.emoji)}</div><div class="text">${
+    recall ? `<div class="word">${word.nl}</div>` : `${wordHtml(word)}<div class="meaning">${word.nl}</div>`}</div></button>`);
+  const hint = el('<div class="hint" role="status">Luister goed... 👂</div>');
   const row = el('<div class="row"></div>');
-  const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');
+  const replay = el(`<button class="big-btn" aria-label="Nog eens luisteren" ${recall ? 'hidden' : ''}>🔊</button>`);
   const action = withMic
     ? el('<button class="big-btn mic" aria-label="Inspreken" disabled>🎤</button>')
     : el('<button class="big-btn go" aria-label="Gezegd!" disabled>✅</button>');
   // Way out whenever the microphone does not cooperate.
   const skip = el('<button class="big-btn go" aria-label="Verder zonder microfoon" hidden>➡️</button>');
-  skip.onclick = () => { hush(); next(run); };
+  skip.onclick = () => { hush(); if (recall) reveal(); else next(run); };
   row.append(replay, action, skip);
+  if (word.ask) stage.append(el(`<div class="bubble"><span class="coco">🐸</span><span><span lang="fr">${word.ask.fr}</span><br><small>${word.ask.nl}</small></span></div>`));
   stage.append(card, hint, row);
   if (mic.off && store.data.settings.mic) {
     const note = el('<div class="note" role="status"></div>');
     note.textContent = `Zonder microfoon: ${micReason(mic.off)}.`;
     stage.append(note);
   }
-  card.onclick = replay.onclick = () => { hush(); say(word.fr); };
+  const model = () => say(word.fr);
+  card.onclick = replay.onclick = () => { if (recall && replay.hidden) return; hush(); model(); };
+  const showAnswer = () => {
+    card.querySelector('.text').innerHTML = `${wordHtml(word)}<div class="meaning">${word.nl}</div>`;
+    replay.hidden = false;
+  };
 
   const success = async (first) => {
-    if (first) run.firstTry++;
+    if (recall) { showAnswer(); record(run, word, first); if (!first) comeBack(run, word); }
     action.disabled = true;
     replay.disabled = true;
     skip.hidden = true;
     chime(true);
     hint.textContent = praise() + ' 🎉';
     card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+    if (recall) await model();
+    if (!alive(t)) return;
     await say(hint.textContent.replace(' 🎉', ''), 'nl');
     if (alive(t)) next(run);
+  };
+  // Recalling without a microphone: the child hears the answer and judges itself.
+  const reveal = async () => {
+    showAnswer();
+    action.remove();
+    skip.remove();
+    hint.textContent = 'Luister. Had je het goed?';
+    const known = el('<button class="text-btn main">👍 Wist ik</button>');
+    const unknown = el('<button class="text-btn main">🔁 Nog niet</button>');
+    known.onclick = () => { hush(); record(run, word, true); chime(true); next(run); };
+    unknown.onclick = () => { hush(); record(run, word, false); comeBack(run, word); next(run); };
+    row.append(known, unknown);
+    await model();
+    if (alive(t)) await say('Had je het goed?', 'nl');
   };
 
   const again = () => { action.disabled = false; hint.textContent = 'Druk op de microfoon 🎤'; };
   if (!withMic) {
-    action.onclick = () => success(true);
+    action.onclick = () => (recall ? (hush(), reveal()) : success(true));
   } else {
     action.onclick = async () => {
       hush();
@@ -516,7 +692,7 @@ function stepSpeak(run, word, stage, t) {
         },
       });
       clearTimeout(slow);
-      if (!alive(t)) return;
+      if (!alive(t) || !action.isConnected) return;
       action.classList.remove('listening');
       if (cancelled) return again();
       if (matches(word, heard)) return success(tries === 0);
@@ -535,8 +711,9 @@ function stepSpeak(run, word, stage, t) {
       }
       tries++;
       chime(false);
-      if (tries >= 3) {
-        // Never get stuck: a good attempt is good enough.
+      if (tries >= (recall ? 2 : 3)) {
+        // Never get stuck, and never lower a level because the recogniser did not understand a child.
+        if (recall) return reveal();
         hint.textContent = 'Goed geprobeerd! 👍';
         await say('Goed geprobeerd!', 'nl');
         if (alive(t)) next(run);
@@ -544,55 +721,78 @@ function stepSpeak(run, word, stage, t) {
       }
       skip.hidden = false;
       // Only claim silence when there really was silence.
-      const [text, spoken] = heard.length ? ['Bijna! Nog een keer 🙂', 'Bijna! Luister nog een keer.']
-        : sound ? ['Ik verstond het niet goed. Nog een keer 🙂', 'Ik verstond het niet goed. Luister nog een keer.']
+      const [text, spoken] = heard.length ? ['Bijna! Nog een keer 🙂', recall ? 'Bijna! Probeer nog een keer.' : 'Bijna! Luister nog een keer.']
+        : sound ? ['Ik verstond het niet goed. Nog een keer 🙂', 'Ik verstond het niet goed. Nog een keer.']
           : ['Ik hoorde niks. Iets harder? 🙂', 'Ik hoorde niks. Zeg het wat harder.'];
       hint.textContent = text;
       await say(spoken, 'nl');
       if (!alive(t)) return;
-      await say(word.fr);
+      if (!recall) await model();
       if (alive(t)) again();
     };
   }
 
   (async () => {
     await wait(300);
-    hush();
-    await say(word.fr);
     if (!alive(t)) return;
-    await say('Zeg jij het maar!', 'nl');
+    hush();
+    if (word.ask) {
+      hint.textContent = 'Coco vraagt iets 👂';
+      await say(word.ask.fr);
+      if (!alive(t)) return;
+      await say('Jij zegt:', 'nl');
+      if (!alive(t)) return;
+    }
+    if (recall) {
+      hint.textContent = 'Hoe zeg je dit in het Frans?';
+      await say(`Hoe zeg je in het Frans: ${word.nl}?`, 'nl');
+    } else {
+      await model();
+      if (!alive(t)) return;
+      await say('Zeg jij het maar!', 'nl');
+    }
     if (!alive(t)) return;
     action.disabled = false;
-    hint.textContent = withMic ? 'Druk op de microfoon 🎤' : 'Zeg het hardop en tik op ✅';
+    if (recall) hint.textContent = withMic ? 'Weet je het? Druk op de microfoon 🎤' : 'Zeg het hardop en tik op ✅';
+    else hint.textContent = withMic ? 'Druk op de microfoon 🎤' : 'Zeg het hardop en tik op ✅';
   })();
 }
 
-// 3. Listen and pick the right picture.
+// 2. Recognise: hear (or read) the French and choose the picture.
 function stepPick(run, word, stage, t) {
-  run.scored++;
+  const step = run.steps[run.i] || {};
+  const read = !!step.read;
+  const prompt = lessonOf(run, word).prompt || 'Waar is';
   let wrong = false;
-  const others = shuffle(run.lesson.words.filter((w) => w !== word)).slice(0, 2);
-  const options = shuffle([word, ...others]);
-  const hint = el('<div class="hint">Waar is...? 👂</div>');
-  const replay = el('<button class="big-btn" aria-label="Nog eens luisteren">🔊</button>');
+  const options = shuffle([word, ...shuffle(siblings(run, word)).slice(0, (step.options || 3) - 1)]);
+  const hint = el(`<div class="hint" role="status">${read ? 'Lees het woord. Welk plaatje hoort erbij? 👀' : `${prompt}...? 👂`}</div>`);
+  const text = el(`<div class="written" ${read ? '' : 'hidden'}><div class="word" lang="fr">${frenchHtml(word)}</div></div>`);
   const choices = el('<div class="choices"></div>');
+  const row = el(`<div class="row"><button class="big-btn" aria-label="Nog eens luisteren">🔊</button>
+      <button class="big-btn small" aria-label="Laat het woord zien" ${read ? 'hidden' : ''}>👀</button></div>`);
+  const [replay, show] = row.querySelectorAll('button');
+  show.onclick = () => { text.hidden = false; show.hidden = true; };
   let locked = true;
   const ask = async () => {
     hush();
-    await say('Waar is', 'nl');
+    if (!read) await say(prompt, 'nl');
     if (!alive(t)) return;
-    await say(word.fr);
+    const { ok } = (await say(word.fr)) || {};
+    if (!alive(t)) return;
+    if (ok === false && !read) text.hidden = false; // no working voice: show what cannot be heard
     locked = false;
   };
   for (const opt of options) {
-    const b = el(`<button class="choice">${pictureHtml(opt.emoji)}</button>`);
+    const b = el(`<button class="choice" aria-label="${opt.nl}">${pictureHtml(opt.emoji)}</button>`);
     b.onclick = async () => {
       if (locked) return;
+      locked = true;
       if (opt === word) {
-        locked = true;
-        if (!wrong) run.firstTry++;
+        record(run, word, !wrong);
+        if (wrong) comeBack(run, word);
         b.classList.add('right');
         chime(true);
+        text.hidden = false;
         hint.textContent = praise() + ' 🎉';
         hush();
         await say(word.fr);
@@ -603,52 +803,98 @@ function stepPick(run, word, stage, t) {
         wrong = true;
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
         chime(false);
-        hint.textContent = 'Oeps, nog een keer! 🙂';
-        locked = true;
+        hint.textContent = `Dat is ${opt.nl}. Luister nog eens 🙂`;
         await say(opt.fr);
         if (!alive(t)) return;
+        await wait(200);
         await ask();
+        locked = false;
       }
     };
     choices.append(b);
   }
-  replay.onclick = ask;
-  stage.append(hint, choices, replay);
-  wait(300).then(() => alive(t) && ask());
+  replay.onclick = async () => { locked = false; await ask(); };
+  stage.append(hint, text, choices, row);
+  if (read) {
+    locked = false;
+    say('Welk plaatje hoort bij dit woord?', 'nl');
+  } else {
+    wait(300).then(() => alive(t) && ask());
+  }
 }
 
-// ---------- end of lesson ----------
+// A question about the story, in Dutch, answered with a picture; the French line gives the answer.
+function stepQuestion(run, question, stage, t) {
+  const hint = el('<div class="hint" role="status"></div>');
+  hint.textContent = question.nl;
+  const choices = el('<div class="choices"></div>');
+  const line = el(`<div class="written" hidden>${wordHtml(question)}</div>`);
+  const row = el('<div class="row"><button class="big-btn" aria-label="Nog eens luisteren">🔊</button></div>');
+  let done = false;
+  row.firstElementChild.onclick = () => { hush(); say(question.nl, 'nl'); };
+  for (const emoji of shuffle([question.answer, ...question.others])) {
+    const b = el(`<button class="choice">${pictureHtml(emoji)}</button>`);
+    b.onclick = async () => {
+      if (done) return;
+      hush();
+      const right = emoji === question.answer;
+      line.hidden = false; // right or wrong: hear and see the line again
+      chime(right);
+      if (right) { done = true; b.classList.add('right'); hint.textContent = praise() + ' 🎉'; } else {
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        hint.textContent = `Luister nog eens 🙂 ${question.nl}`;
+      }
+      await say(question.fr);
+      if (alive(t) && right) next(run);
+    };
+    choices.append(b);
+  }
+  stage.append(hint, line, choices, row);
+  wait(300).then(() => { if (alive(t)) { hush(); say(question.nl, 'nl'); } });
+}
+
+// ---------- end of a round ----------
 function renderDone(run) {
   token++;
-  const ratio = run.firstTry / Math.max(run.scored, 1);
-  const stars = ratio >= 0.85 ? 3 : ratio >= 0.55 ? 2 : 1;
-  const id = run.lesson.id;
-  store.data.stars[id] = Math.max(store.data.stars[id] || 0, stars);
-  store.save();
-
+  let stars = 0;
+  let message = '';
+  if (profile) {
+    if (run.kind === 'lesson') {
+      stars = Progress.finishLesson(profile, run.lesson, today());
+      message = stars === 3 ? 'Deze woorden zitten er goed in!' : 'Meer sterren? Herhaal de woorden morgen met Coco!';
+    } else if (run.kind === 'story') {
+      profile.stories[run.world.id] = true;
+      message = 'Je hebt een heel verhaal in het Frans gelezen!';
+    } else message = run.grown ? `${plural(run.grown, 'woord is', 'woorden zijn')} sterker geworden!` : 'Goed geoefend!';
+    Progress.practised(profile, today());
+    store.save();
+  }
   app.innerHTML = '';
+  const title = { lesson: 'Bravo! Les klaar!', review: 'Bravo! Goed herhaald!', story: 'Bravo! Verhaal uit!' }[run.kind] || 'Bravo!';
   const stage = el(`<div class="stage">
-      <div class="mascot" style="font-size:120px">🐸</div>
-      <div class="done-stars pop">${starsHtml(stars)}</div>
-      <div class="hint">Bravo! Les klaar!</div>
+      <div class="done-coco" aria-hidden="true">🐸</div>
+      ${run.kind === 'lesson' ? `<div class="done-stars pop">${starsHtml(stars)}</div>` : ''}
+      <div class="hint" role="status">${title}</div>
+      <p class="note">${message}</p>
       <div class="row">
         <button class="big-btn" aria-label="Nog een keer">🔁</button>
         <button class="big-btn go" aria-label="Naar huis">🏠</button>
       </div>
     </div>`);
   const [again, home] = stage.querySelectorAll('.row button');
-  again.onclick = () => startLesson(run.lesson);
+  again.onclick = () => ({ lesson: () => startLesson(run.lesson), review: startReview, story: () => startStory(run.world) })[run.kind]();
   home.onclick = renderHome;
   app.append(stage);
   chime(true);
   confetti();
-  say('Bravo! Super goed gedaan!', 'nl');
+  say(`${title} ${message}`, 'nl');
 }
 
 function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const bits = ['🎉', '⭐', '🎈', '🌟', '💛', '🐸'];
   for (let i = 0; i < 28; i++) {
-    const c = el(`<div class="confetti">${bits[i % bits.length]}</div>`);
+    const c = el(`<div class="confetti" aria-hidden="true">${bits[i % bits.length]}</div>`);
     c.style.left = Math.random() * 100 + 'vw';
     c.style.animationDuration = 2 + Math.random() * 2 + 's';
     c.style.animationDelay = Math.random() * 0.8 + 's';
@@ -661,4 +907,5 @@ function confetti() {
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+if (store.data.profiles.length === 1) profile = store.data.profiles[0];
 renderHome();

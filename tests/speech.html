@@ -42,7 +42,7 @@ async function open(script) {
   w.spoken = [];
   w.say = async (text) => { w.spoken.push(text); return { ok: true, log: [] }; };
   const word = { fr: 'le chat', nl: 'de kat', emoji: '🐱', accept: ['chat'] };
-  const run = { lesson: { id: 'x', title: 'x', words: [word] }, steps: [{ type: 'speak', word }, { type: 'intro', word }], i: 0, scored: 0, firstTry: 0 };
+  const run = { lesson: { id: 'x', title: 'x', words: [word] }, steps: [{ type: 'speak', word }, { type: 'intro', word }], i: 0 };
   w.renderStep(run);
   const q = (label) => w.document.querySelector(`[aria-label="${label}"]`);
   return {
@@ -81,7 +81,7 @@ async function runAll() {
     is(stage.scrollWidth <= stage.clientWidth, 'instellingen te breed');
   });
   await test('goed, alleen tussenresultaat', (r) => setTimeout(() => { opened(r); r.fire('speechstart'); r.fire('result', result('le chat')); }, 20),
-    async (a, is) => { await a.mic(); is(await until(a.done), 'gaat niet verder'); is(a.run.firstTry === 1, 'telt niet als goed'); is(a.state.aborts > 0, 'microfoon blijft open'); });
+    async (a, is) => { await a.mic(); is(await until(a.done), 'gaat niet verder'); is(a.state.aborts > 0, 'microfoon blijft open'); });
   await test('microfoon opent traag', (r) => setTimeout(() => { opened(r); setTimeout(() => r.fire('result', result('chat')), 300); }, 350),
     async (a, is) => {
       await a.mic();
@@ -108,7 +108,7 @@ async function runAll() {
       is(await until(() => a.q('Gezegd!')), 'loopt vast');
       is(/geen antwoord/.test(a.w.document.querySelector('.note')?.textContent || ''), 'geen uitleg op het scherm');
       is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'vinkje blijft uit');
-      a.q('Gezegd!').click(); is(await until(a.done), 'gaat niet verder'); is(a.run.scored === 1, 'telt het woord dubbel');
+      a.q('Gezegd!').click(); is(await until(a.done), 'gaat niet verder'); await sleep(100); is(a.run.i === 1, 'slaat een scherm over');
     });
   await test('iPhone: helemaal geen signaal', () => {},
     async (a, is) => {

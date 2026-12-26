@@ -53,9 +53,26 @@ function checkContent(w) {
   checkedContent = true;
   const lessons = w.eval('LESSONS');
   const matches = w.eval('matches');
+  const seen = new Set();
+  const worlds = w.eval('WORLDS');
+  const order = worlds.flatMap((x) => x.lessons);
+  if (order.join() !== lessons.map((l) => l.id).join()) failures.push('werelden en lessen lopen niet gelijk');
+  const stories = worlds.filter((x) => x.story).map((x) => x.story);
+  for (const x of [...lessons.flatMap((l) => l.phrases || []), ...stories.flatMap((x) => [...x.lines, ...x.questions])]) {
+    checks++;
+    if (!/^[a-zè]+([ -][a-zè]+)*$/.test(x.sound || '')) failures.push(`${x.fr}: uitspraakhulp ontbreekt of heeft vreemde tekens`);
+    if (!matches(x, [x.fr])) failures.push(`${x.fr}: herkent zichzelf niet`);
+  }
+  for (const x of stories) for (const y of x.questions) {
+    if (!x.lines.some((l) => l.fr.includes(y.fr))) failures.push(`${y.nl}: antwoord staat niet in het verhaal`);
+    if (new Set([y.answer, ...y.others]).size !== y.others.length + 1) failures.push(`${y.nl}: dubbel antwoord`);
+  }
   if (new Set(lessons.map((l) => l.id)).size !== lessons.length) failures.push('dubbele les-id');
   for (const l of lessons) {
-    if (l.words.length !== 4) failures.push(`${l.title}: geen 4 woorden`);
+    if (l.words.length < 4 || l.words.length > 6) failures.push(`${l.title}: geen 4 tot 6 woorden`);
+    if (!l.phrases?.length) failures.push(`${l.title}: geen zinnetje`);
+    if (l.words.some((x) => seen.has(x.fr))) failures.push(`${l.title}: woord staat al in een andere les`);
+    l.words.forEach((x) => seen.add(x.fr));
     if (new Set(l.words.map((x) => x.emoji)).size !== l.words.length) failures.push(`${l.title}: dubbel plaatje`);
     for (const x of l.words) {
       checks++;
@@ -63,6 +80,67 @@ function checkContent(w) {
       if (!matches(x, [x.fr])) failures.push(`${x.fr}: herkent zichzelf niet`);
       for (const y of l.words) if (y !== x && matches(x, [y.fr])) failures.push(`${x.fr}: keurt ook "${y.fr}" goed`);
     }
+  }
+}
+
+// WCAG 2.5.8 asks 24px; our own norm is 44px. Labels count for the inputs inside them.
+function checkTargets(where, doc) {
+  for (const b of doc.querySelectorAll('button, input')) {
+    const box = (b.closest('label') || b).getBoundingClientRect();
+    if (!box.width) continue;
+    checks++;
+    if (box.width < 44 || box.height < 44) failures.push(`${where}: klikvlak ${box.width.toFixed(0)}x${box.height.toFixed(0)} (${b.id || b.textContent.trim().slice(0, 20) || b.getAttribute('aria-label')})`);
+    if (box.left < -1 || box.right > doc.documentElement.clientWidth + 1) failures.push(`${where}: knop buiten het scherm (${b.textContent.trim().slice(0, 20)})`);
+    if (!b.closest('label') && !(b.getAttribute('aria-label') || b.textContent.trim())) failures.push(`${where}: knop zonder naam`);
+  }
+}
+function checkText(where, doc, selector) {
+  for (const n of doc.querySelectorAll(selector)) {
+    checks++;
+    if (n.scrollWidth > n.clientWidth + 1) failures.push(`${where}: tekst "${n.textContent.trim().slice(0, 25)}" past niet`);
+  }
+}
+// Screens outside the lesson steps, with the longest names and both locked and open tiles.
+function checkScreens(where, w) {
+  const doc = w.document;
+  w.eval(`store.data.profiles = ['Maximiliaan-Wim', 'WWWWWWWWWWWWWW', 'Bo'].map((n, i) => Progress.newProfile(n.slice(0, 14), ['🐱', '🦊', '🐼'][i])); store.save = () => {}; store.legacy = { stars: {} }; profile = store.data.profiles[1]; profile.days = [1, 2]`);
+  for (const [name, draw] of [['kiezen wie', 'renderProfiles()'], ['nieuw profiel', 'renderNewProfile()'], ['instellingen', 'renderSettings()'],
+    ['begin, dicht', 'renderHome()'], ['begin, open', 'LESSONS.forEach((l) => Progress.finishLesson(profile, l, 1)); renderHome()'], ['begin, groot', 'Object.values(profile.words).forEach((x) => { x.level = 5; }); renderHome()']]) {
+    w.eval(draw);
+    const at = `${where} (${name})`;
+    checkTargets(at, doc);
+    if (doc.querySelector('.stage')) checkStage(at, doc);
+    const home = doc.querySelector('.home');
+    if (home && home.scrollWidth > home.clientWidth) failures.push(`${at}: te breed`);
+    if (home && home.clientHeight < 120) failures.push(`${at}: maar ${home.clientHeight}px over voor de lessen`);
+    checkText(at, doc, '.lesson-tile, .review, .profile, .who-btn');
+  }
+}
+// Sentences are the widest texts: phrases with Coco's question, story lines, reading and story questions.
+function checkSentences(where, w, height) {
+  const doc = w.document;
+  const lessons = w.eval('LESSONS');
+  const draw = (step, fn, name) => {
+    const r = { steps: [step], i: 0 };
+    w[fn](r, step.word, w.shell(r), -1);
+    const at = `${where} (${name}: ${step.word.fr})`;
+    checkStage(at, doc);
+    checkTargets(at, doc);
+    checkText(at, doc, '.card, .written, .bubble');
+    const stage = doc.querySelector('.stage');
+    if (height >= 640 && stage.scrollHeight > stage.clientHeight) failures.push(`${at}: ${stage.scrollHeight - stage.clientHeight}px buiten beeld`);
+  };
+  w.eval('mic.off = null');
+  for (const l of lessons) {
+    for (const word of l.phrases) draw({ type: 'phrase', word }, 'stepSpeak', 'zin');
+    for (const word of l.words) {
+      draw({ type: 'pick', word, options: 4, read: true }, 'stepPick', 'lezen');
+      draw({ type: 'recall', word }, 'stepSpeak', 'zelf zeggen');
+    }
+  }
+  for (const world of w.eval('WORLDS').filter((x) => x.story)) {
+    for (const word of world.story.lines) draw({ type: 'line', word }, 'stepIntro', 'verhaal');
+    for (const word of world.story.questions) draw({ type: 'question', word }, 'stepQuestion', 'vraag');
   }
 }
 
@@ -85,14 +163,15 @@ async function run() {
     for (const word of words) {
       const where = `${name} ${width}x${height}, ${word.emoji}`;
       const others = numbers.filter((n) => n !== word).slice(-2);
-      const lessonRun = { lesson: { id: 'x', words: [word, ...others] }, steps: [1], i: 0, scored: 0, firstTry: 0 };
+      const lessonRun = { lesson: { id: 'x', words: [word, ...others] }, steps: [1], i: 0 };
       w.stepIntro(lessonRun, word, w.shell(lessonRun), -1);
       check(`${where} (uitleg)`, w.document.querySelector('.card .pic'), word.emoji);
       checkStage(`${where} (uitleg)`, w.document);
       w.stepPick(lessonRun, word, w.shell(lessonRun), -1);
       const cards = [...w.document.querySelectorAll('.choice')];
       if (cards.length !== 3) failures.push(`${where}: geen drie kaarten`);
-      const expected = [word, ...others].map((x) => x.emoji);
+      const own = w.eval('LESSONS').find((l) => l.words.includes(word))?.words || [word, ...others];
+      const expected = own.map((x) => x.emoji);
       for (const card of cards) check(`${where} (kiezen)`, card, expected.find((e) => count(e) === count(card.textContent)) || word.emoji);
       if (!cards.some((c) => c.textContent.trim() === word.emoji)) failures.push(`${where}: goede antwoord ontbreekt`);
       checkStage(`${where} (kiezen)`, w.document);
@@ -112,7 +191,10 @@ async function run() {
       check(`${where} (nazeggen)`, w.document.querySelector('.card .pic'), word.emoji);
       checkStage(`${where} (nazeggen)`, w.document);
     }
-    w.renderDone({ lesson: { id: 'x' }, scored: 1, firstTry: 1 });
+    checkSentences(`${name} ${width}x${height}`, w, height);
+    checkScreens(`${name} ${width}x${height}`, w);
+    w.renderDone({ kind: 'lesson', lesson: w.eval('LESSONS')[0] });
+    checkTargets(`${name} ${width}x${height} (einde)`, w.document);
     checkStage(`${name} ${width}x${height} (einde)`, w.document);
     const viewport = w.document.querySelector('meta[name=viewport]').content;
     if (/user-scalable\s*=\s*(no|0)|maximum-scale/.test(viewport)) failures.push('inzoomen is geblokkeerd (WCAG 1.4.4)');

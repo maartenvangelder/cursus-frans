@@ -1,9 +1,9 @@
-// Runs the test pages in headless Chrome. No packages needed: node tests/run.js
+// Runs the test pages, each in its own headless Chrome at the same time. No packages needed: node tests/run.js [page]
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const chrome = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -12,12 +12,15 @@ if (!chrome) { console.error('Chrome niet gevonden; geef het pad mee met CHROME=
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-test-'));
-const pages = ['layout', 'speech'];
+const pages = ['layout', 'speech', 'flow'].filter((p) => !process.argv[2] || p === process.argv[2]);
 const done = new Set();
-let failed = false;
-let browser;
+const logic = spawnSync(process.execPath, ['--test', path.join(__dirname, 'progress.test.js')], { encoding: 'utf8' });
+if (logic.status !== 0) console.log(logic.stdout);
+console.log(`progress: ${logic.status === 0 ? 'geslaagd' : 'FOUT'}`);
+let failed = logic.status !== 0;
+const browsers = [];
 function finish(code) {
-  if (browser) browser.kill('SIGKILL');
+  browsers.forEach((b) => b.kill('SIGKILL'));
   setTimeout(() => { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); process.exit(code); }, 300);
 }
 
@@ -43,7 +46,9 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 server.listen(0, '127.0.0.1', () => {
-  browser = spawn(chrome, ['--headless=new', '--no-first-run', '--mute-audio', `--user-data-dir=${profile}`,
-    `http://127.0.0.1:${server.address().port}/tests/index.html`], { stdio: 'ignore' });
+  for (const page of pages) {
+    browsers.push(spawn(chrome, ['--headless=new', '--no-first-run', '--mute-audio', '--window-size=1500,1200', `--user-data-dir=${path.join(profile, page)}`,
+      `http://127.0.0.1:${server.address().port}/tests/${page}.html`], { stdio: 'ignore' }));
+  }
 });
-setTimeout(() => { console.error('Geen uitslag binnen 45 seconden'); finish(2); }, 45000);
+setTimeout(() => { console.error(`Geen uitslag binnen 60 seconden; klaar: ${[...done]}`); finish(2); }, 60000);

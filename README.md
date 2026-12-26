@@ -1,19 +1,16 @@
 # Frans met Coco 🐸
 
-Een app voor Nederlandstalige kinderen vanaf ongeveer 4 jaar die Frans leren door te luisteren en na te zeggen.
-Je hoeft er niet voor te kunnen lezen: alles werkt met plaatjes en gesproken uitleg.
+Een app voor Nederlandstalige kinderen van ongeveer 6 tot 10 jaar die Frans leren: horen, herkennen, zeggen en gebruiken.
+Bijna alles werkt met plaatjes en gesproken uitleg; alleen bij woorden die een kind al goed kent, komt er lezen bij.
 
-## Lessen
+## Hoe het werkt
 
-Elke les heeft 4 woorden en duurt ongeveer 3 minuten:
+- **Lessen** van 4 tot 6 woorden, in werelden. Elke les loopt van ontdekken naar herkennen, zeggen, een zinnetje en een mix met oude woorden.
+- **Herhalen met Coco**: woorden komen terug na 0, 1, 3, 7 en 14 dagen, eerder als het fout ging.
+- **Spelers**: elk kind een eigen naam, dier en voortgang, alleen op het apparaat zelf (localStorage).
+- **Microfoon**: een uitspraak die er een beetje op lijkt, telt al. Een kind loopt nooit vast.
 
-1. **Kennismaken**: je ziet een plaatje, hoort het Nederlandse woord en daarna het Franse.
-   Onder het Franse woord staat de uitspraak in Nederlandse klanken (*bonjour*: bon-zjoer).
-2. **Zeg het na**: het kind zegt het woord in de microfoon. Bij een uitspraak die er een beetje op lijkt, telt het al als goed.
-   Na 3 pogingen gaat de les toch verder, zodat een kind nooit vastloopt.
-3. **Luister en kies**: het kind hoort het Franse woord en tikt op het juiste plaatje.
-
-Aan het eind krijgt het kind 1 tot 3 sterren. De sterren worden op het apparaat zelf bewaard (localStorage).
+De uitleg en de regels voor nieuwe lessen staan in [docs/didactiek.md](docs/didactiek.md).
 
 ## Starten
 
@@ -30,13 +27,19 @@ python3 -m http.server 8000
 node tests/run.js
 ```
 
-Dit opent de echte app in Chrome zonder venster en controleert op elke schermmaat of alle plaatjes (1 tot en met 10 sterren
-en elk woord uit `lessons.js`) binnen hun kaart passen. Daarna speelt de test na wat er met de microfoon mis kan gaan (geen antwoord,
-geweigerd, stilte, geen internet) en controleert dat een kind altijd verder kan. Draai de test na elke wijziging.
-Staat Chrome op een andere plek, geef die dan mee met `CHROME=/pad/naar/chrome`.
+Dit draait vier tests tegelijk (een los: `node tests/run.js flow`):
+
+- `progress`: de herhaallogica, sterren, spelers en het overnemen van oude voortgang.
+- `layout`: elk scherm op acht schermmaten: past alles, zijn knoppen minstens 44 px, en klopt de inhoud van `lessons.js`.
+- `speech`: alles wat er met de microfoon mis kan gaan, en de keuze van de stem.
+- `flow`: speelt elke les, een herhaalronde en elk verhaal van begin tot eind.
+
+Draai de tests na elke wijziging. Staat Chrome op een andere plek, geef die dan mee met `CHROME=/pad/naar/chrome`.
+Verander je een bestand, verhoog dan `?v=` in `index.html` en `sw.js`, zodat browsers niet oud en nieuw mengen.
 
 ## Techniek
 
-- `lessons.js`: de inhoud van de lessen (woorden, plaatjes en toegestane varianten bij herkenning).
+- `lessons.js`: de inhoud: woorden, zinnetjes, werelden en verhalen.
+- `progress.js`: niveaus, planning, sterren en spelers, zonder scherm of geluid.
 - `app.js`: de schermen, spraak (Web Speech API) en de soepele controle van de uitspraak.
 - Spraak gaat via de stemmen van de browser zelf. De spraakherkenning van Chrome stuurt het geluid naar Google.
