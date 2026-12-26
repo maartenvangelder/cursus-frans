@@ -26,11 +26,12 @@ python3 -m http.server 8000
 ## Testen
 
 ```sh
-node tests/layout.test.js
+node tests/run.js
 ```
 
 Dit opent de echte app in Chrome zonder venster en controleert op elke schermmaat of alle plaatjes (1 tot en met 10 sterren
-en elk woord uit `lessons.js`) binnen hun kaart passen. Draai de test na elke wijziging in lessen, kaarten of vormgeving.
+en elk woord uit `lessons.js`) binnen hun kaart passen. Daarna speelt de test na wat er met de microfoon mis kan gaan (geen antwoord,
+geweigerd, stilte, geen internet) en controleert dat een kind altijd verder kan. Draai de test na elke wijziging.
 Staat Chrome op een andere plek, geef die dan mee met `CHROME=/pad/naar/chrome`.
 
 ## Techniek

@@ -1,4 +1,4 @@
-// Runs tests/layout.html in headless Chrome. No packages needed: node tests/layout.test.js
+// Runs the test pages in headless Chrome. No packages needed: node tests/run.js
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
@@ -12,6 +12,9 @@ if (!chrome) { console.error('Chrome niet gevonden; geef het pad mee met CHROME=
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-test-'));
+const pages = ['layout', 'speech'];
+const done = new Set();
+let failed = false;
 let browser;
 function finish(code) {
   if (browser) browser.kill('SIGKILL');
@@ -19,15 +22,18 @@ function finish(code) {
 }
 
 const server = http.createServer((req, res) => {
-  if (req.method === 'POST' && req.url === '/done') {
+  if (req.method === 'POST' && req.url.startsWith('/done/')) {
+    const page = req.url.slice(6);
     let body = '';
     req.on('data', (d) => { body += d; });
     req.on('end', () => {
       res.end();
       const { checks, failures } = JSON.parse(body);
       failures.slice(0, 40).forEach((f) => console.log('FOUT', f));
-      console.log(`${checks} kaarten gecontroleerd, ${failures.length} fouten`);
-      finish(failures.length || !checks ? 1 : 0);
+      console.log(`${page}: ${checks} controles, ${failures.length} fouten`);
+      if (failures.length || !checks) failed = true;
+      done.add(page);
+      if (done.size === pages.length) finish(failed ? 1 : 0);
     });
     return;
   }
@@ -38,6 +44,6 @@ const server = http.createServer((req, res) => {
 });
 server.listen(0, '127.0.0.1', () => {
   browser = spawn(chrome, ['--headless=new', '--no-first-run', '--mute-audio', `--user-data-dir=${profile}`,
-    `http://127.0.0.1:${server.address().port}/tests/layout.html`], { stdio: 'ignore' });
+    `http://127.0.0.1:${server.address().port}/tests/index.html`], { stdio: 'ignore' });
 });
 setTimeout(() => { console.error('Geen uitslag binnen 45 seconden'); finish(2); }, 45000);

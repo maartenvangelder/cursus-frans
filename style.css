@@ -69,7 +69,9 @@ button { font: inherit; border: none; cursor: pointer; color: inherit; }
 .choice.right { background: #b7efc5; box-shadow: 0 10px 0 #38b000; }
 .choice.wrong { animation: shake .4s; background: #ffccd5; }
 .hint { font-size: 28px; font-weight: 800; min-height: 40px; text-align: center; }
+.note { max-width: 560px; font-size: 18px; text-align: center; }
 .pop { animation: pop .4s; }
+[hidden] { display: none !important; }
 
 /* Done */
 .done-stars { font-size: min(90px, 20vw); letter-spacing: 8px; white-space: nowrap; }

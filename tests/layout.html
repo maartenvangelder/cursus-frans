@@ -76,6 +76,11 @@ async function run() {
       for (const card of cards) check(`${where} (kiezen)`, card, expected.find((e) => count(e) === count(card.textContent)) || word.emoji);
       if (!cards.some((c) => c.textContent.trim() === word.emoji)) failures.push(`${where}: goede antwoord ontbreekt`);
       checkStage(`${where} (kiezen)`, w.document);
+      w.eval("mic.off = 'service-not-allowed'"); // the fullest version of this screen
+      w.stepSpeak({ ...lessonRun, steps: [{}] }, word, w.shell(lessonRun), -1);
+      w.document.querySelectorAll('[hidden]').forEach((n) => { n.hidden = false; });
+      check(`${where} (nazeggen)`, w.document.querySelector('.card .pic'), word.emoji);
+      checkStage(`${where} (nazeggen)`, w.document);
     }
     w.renderDone({ lesson: { id: 'x' }, scored: 1, firstTry: 1 });
     checkStage(`${name} ${width}x${height} (einde)`, w.document);
@@ -87,6 +92,6 @@ async function run() {
 run().catch((e) => failures.push('test kapot: ' + e.stack)).then(() => {
   document.getElementById('result').textContent = JSON.stringify({ checks, failures: [...new Set(failures)] });
   document.title = 'klaar';
-  fetch('/done', { method: 'POST', body: document.getElementById('result').textContent });
+  fetch('/done/layout', { method: 'POST', body: document.getElementById('result').textContent });
 });
 </script>
