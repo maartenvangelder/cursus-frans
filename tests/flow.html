@@ -1,0 +1,256 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Looptest</title>
+<pre id="result">bezig</pre>
+<script>
+// Plays the real app like a child would: profiles, a whole lesson, a review round and a story. No microphone, no sound.
+const failures = [];
+let checks = 0;
+const ok = (value, text) => { checks++; if (!value) failures.push(text); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 4000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(5); }
+  return false;
+}
+let frame;
+let w;
+let d;
+async function open() {
+  if (frame) frame.remove();
+  frame = document.createElement('iframe');
+  frame.style.cssText = 'width:800px;height:700px';
+  frame.src = '../index.html';
+  document.body.append(frame);
+  await new Promise((r) => { frame.onload = r; });
+  w = frame.contentWindow;
+  d = w.document;
+  w.say = async () => ({ ok: true, log: [] });
+  w.chime = () => {};
+  w.confetti = () => {};
+  w.eval('mic.off = "timeout"');
+  const real = w.setTimeout.bind(w); // pauses pass quickly
+  w.setTimeout = (f, ms) => real(f, Math.min(ms, 5));
+}
+const q = (s) => d.querySelector(s);
+const text = (s) => q(s)?.textContent.trim() || '';
+const button = (label) => [...d.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(label) && !b.disabled && !b.hidden);
+const press = async (label) => { const b = await until(() => button(label)); if (!b) throw new Error(`knop "${label}" ontbreekt; scherm: ${text('#app').slice(0, 120)}`); b.click(); };
+const me = () => w.eval('profile');
+const lessons = () => w.eval('LESSONS');
+const worlds = () => w.eval('WORLDS');
+const finished = () => !!q('.done-coco');
+
+async function newPlayer(name, animal, takeover) {
+  q('#name').value = name;
+  q(`[name=animal][value="${animal}"]`).click();
+  if (q('#takeover')) q('#takeover').checked = takeover;
+  await press('Spelen!');
+}
+// Follows a round to its end. pick(step, answer card, cards) chooses; default is always right.
+const games = new Set();
+async function play(choose = (step, right) => right, judge = () => '👍', yes = (right) => right) {
+  const seen = [];
+  let last = null;
+  for (let n = 0; n < 80 && !finished(); n++) {
+    const stage = await until(() => (finished() ? true : (q('.stage') !== last && q('.stage'))));
+    if (finished()) break;
+    if (!stage) throw new Error(`blijft staan na ${seen.join(' ')}`);
+    last = stage;
+    const now = w.testRun.steps[w.testRun.i];
+    if (now.type === 'memory') {
+      seen.push('memory');
+      const cards = [...d.querySelectorAll('.memory-card')];
+      const face = (c) => { c.click(); return c.querySelector('.label')?.textContent || now.words.find((x) => x.emoji === c.textContent)?.fr; };
+      const faces = [];
+      for (const c of cards) { faces.push(face(c)); await sleep(3); }
+      ok(cards.length === now.words.length * 2, 'memory: verkeerd aantal kaarten');
+      for (const x of now.words) for (const c of cards.filter((_, i) => faces[i] === x.fr)) if (!c.classList.contains('found') && !c.classList.contains('open')) { c.click(); await sleep(3); }
+      for (const c of cards) if (!c.classList.contains('found') && c.isConnected && w.testRun.steps[w.testRun.i] === now) ok(false, 'memory: paar blijft dicht');
+      await until(() => finished() || q('.stage') !== stage);
+    } else if (now.type === 'yesno') {
+      seen.push('yesno');
+      const same = q('.card .pic').textContent === now.word.emoji;
+      await press(yes(same) ? '👍' : '👎');
+    } else if (q('.choice')) {
+      ok(!now.game || q(`.choices.${now.game}`), 'spelvorm ontbreekt');
+      games.add(now.game || 'gewoon');
+      seen.push(q('.written:not([hidden])') ? 'read' : `pick${d.querySelectorAll('.choice').length}`);
+      const wanted = w.testRun.steps[w.testRun.i].word;
+      const cards = [...d.querySelectorAll('.choice')];
+      const right = cards.find((c) => c.textContent === (now.words ? wanted.fr : wanted.answer || wanted.emoji));
+      if (!right) throw new Error('goede plaatje ontbreekt');
+      const first = choose(wanted, right, cards);
+      await sleep(30);
+      first.click();
+      if (first !== right) { await sleep(60); ok(!finished() && q('.stage') === stage, 'fout antwoord gaat toch verder'); right.click(); }
+    } else if (button('Verder') || q('[aria-label="Verder"]')) {
+      seen.push('intro');
+      await press('Verder');
+    } else {
+      const recall = !q('.card .sound');
+      seen.push(recall ? 'recall' : q('.bubble') ? 'ask' : 'say');
+      await press('Gezegd!');
+      if (recall) await press(judge());
+    }
+  }
+  if (!finished()) throw new Error(`geen einde na ${seen.length} schermen`);
+  return seen;
+}
+const watch = () => { const real = w.renderStep; w.renderStep = (run) => { w.testRun = run; real(run); }; };
+
+async function runAll() {
+  localStorage.clear();
+  localStorage.setItem('cursus-frans-v1', JSON.stringify({ stars: { hallo: 3, dieren: 1 }, settings: { mic: true } }));
+  await open(); watch();
+  ok(q('#takeover'), 'oude sterren worden niet aangeboden');
+  await newPlayer('<b>Eén</b>', '🦊', true);
+  ok(!q('.who-btn b') && text('.who-btn').includes('<b>Eén</b>'), 'naam wordt als HTML uitgevoerd');
+  ok(me().lessons.hallo === 3 && me().lessons.dieren === 1, 'oude sterren kwijt');
+  const tile = (title) => [...d.querySelectorAll('.lesson-tile')].find((t) => t.querySelector('.name').textContent === title);
+  ok(!tile('Dieren').disabled, 'eerder gedane les zit dicht');
+  ok(tile('Hallo!').querySelector('[role=img]').getAttribute('aria-label') === '3 van 3 sterren', 'sterren niet voorgelezen');
+
+  await press('Andere speler'); await press('➕');
+  await newPlayer('Twee', '🐼', false);
+  ok(Object.keys(me().lessons).length === 0, 'nieuw profiel erft voortgang');
+  const tiles = () => [...d.querySelectorAll('.lesson-tile')];
+  const advised = () => tiles().filter((t) => t.querySelector('.next')).map((t) => t.querySelector('.name').textContent).join();
+  ok(tiles().length === 24 && tiles().every((t) => !t.disabled) && !/🔒/.test(text('.home')), 'niet alles staat open');
+  ok(advised() === 'Hallo!', `verkeerd advies: ${advised()}`);
+  await press('Instellingen');
+  ok(!q('#in-order').checked, 'op volgorde vrijspelen staat standaard aan');
+  q('#in-order').click(); await press('⬅️ Terug');
+  ok(tiles().filter((t) => !t.disabled).length === 1 && !tile('Hallo!').disabled, 'op volgorde: niet precies een les open');
+  ok(q('.review').disabled, 'herhalen kan zonder geleerde woorden');
+
+  tile('Hallo!').click();
+  const seen = await play();
+  const order = ['intro', 'pick', 'say', 'mix'];
+  ok(seen.slice(0, 4).every((s) => s === 'intro'), `begint niet met ontdekken: ${seen}`);
+  ok(seen.slice(4, 10).join() === 'pick2,pick2,pick3,pick3,pick4,pick4', `keuzes lopen niet op: ${seen}`);
+  ok(seen.slice(10, 14).every((s) => s === 'say'), `zeggen niet na herkennen: ${seen}`);
+  ok(seen[14] === 'ask', `geen gesprekje met Coco: ${seen}`);
+  ok(seen.slice(15).length === 3 && seen.slice(15).every((s) => s === 'pick4'), `geen mix aan het eind: ${seen}`);
+  ok(me().lessons.hallo === 1, 'les geeft geen 1 ster');
+  ok(Object.values(me().words).every((x) => x.level === 1), 'woorden niet op niveau 1');
+  await press('Naar huis');
+  const second = lessons()[1];
+  ok(!tile(second.title).disabled && tiles().filter((t) => !t.disabled).length === 2, 'volgende les blijft dicht');
+  ok(advised() === second.title, `advies schuift niet op: ${advised()}`);
+  await press('Instellingen'); q('#in-order').click(); await press('⬅️ Terug');
+  ok(tiles().every((t) => !t.disabled), 'uitzetten opent niet alles');
+  ok(/4 woorden willen/.test(text('.review')), 'herhaalknop telt niet');
+
+  // Review: one wrong choice drops the word to level 1 and it comes back in the same round.
+  let missed = null;
+  await press('🔁');
+  const review = await play((word, right, cards) => { if (!missed) { missed = word.fr; return cards.find((c) => c !== right); } return right; });
+  ok(review.length === 8 && review.includes('memory') && review[0] === 'yesno', `ronde klopt niet, of gemist woord komt niet 2 keer terug: ${review}`);
+  ok(me().words[missed].level === 1, 'fout woord niet op niveau 1');
+  ok(me().words[missed].wrong === 1 && me().words[missed].streak === 2, 'reeks van gemist woord klopt niet');
+  ok(!q('.found-stickers'), 'sticker te vroeg');
+  ok(Object.values(me().words).filter((x) => x.level === 2).length === 3, 'goede woorden niet op niveau 2');
+  ok(me().days.length === 1, 'oefendag telt niet');
+  await press('Naar huis');
+  ok(/1 schatje/.test(text('.review.book')), 'schatje niet op het beginscherm');
+  await press('🔁');
+  await play();
+  ok(me().stickers[0] === missed && q('.found-stickers'), 'geen sticker na 3 keer goed');
+  await press('Naar huis'); await press('📒');
+  ok(d.querySelectorAll('.sticker').length === 1 && !q('.hunt li'), 'stickerboek klopt niet');
+  await press('Naar huis');
+
+  // Yes or no: a right guess counts for nothing, a wrong one brings the word back.
+  const guess = lessons()[0].words[0];
+  const before1 = JSON.stringify(me().words);
+  w.renderStep(w.eval('newRun')('review', [{ type: 'yesno', word: guess }]));
+  await play();
+  ok(JSON.stringify(me().words) === before1, 'goed gegokt telt mee');
+  w.renderStep(w.eval('newRun')('review', [{ type: 'yesno', word: guess }]));
+  const wrongGuess = await play(undefined, undefined, (right) => !right);
+  ok(wrongGuess.length === 3 && me().words[guess.fr].wrong === 1, `fout bij ja of nee: ${wrongGuess}`);
+
+  // A child that keeps missing a word is not kept there for ever.
+  w.renderStep(w.eval('newRun')('review', [{ type: 'pick', word: guess, options: 3 }]));
+  const stuck = await play((word, right, cards) => cards.find((c) => c !== right));
+  ok(stuck.length === 6, `blijft ${stuck.length} keer terugkomen`);
+
+  // Feeding Coco: drag onto Coco counts, dropping elsewhere does not, tapping works too.
+  const food = lessons().find((l) => l.id === 'eten');
+  const feed = () => w.renderStep(w.eval('newRun')('review', [{ type: 'pick', game: 'feed', options: 3, word: food.words[0] }]));
+  const drag = async (hit) => {
+    feed(); await sleep(60);
+    const item = [...d.querySelectorAll('.choice')].find((c) => c.textContent === food.words[0].emoji);
+    const at = item.getBoundingClientRect(); const to = q('.hungry').getBoundingClientRect();
+    const fire = (type, x, y) => item.dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: y, bubbles: true }));
+    fire('pointerdown', at.left + 20, at.top + 20); fire('pointermove', at.left + 50, at.top + 60);
+    fire('pointermove', to.left + 20, to.top + 20);
+    fire('pointerup', hit ? to.left + 20 : 2, hit ? to.top + 20 : 2);
+    item.click(); // browsers send this after a drag
+    return !!(await until(finished, hit ? 1500 : 150));
+  };
+  w.HTMLElement.prototype.setPointerCapture = () => {};
+  ok(await drag(true), 'slepen naar Coco werkt niet');
+  ok(!(await drag(false)), 'naast Coco loslaten telt toch');
+  feed(); await sleep(60);
+  [...d.querySelectorAll('.choice')].find((c) => c.textContent === food.words[0].emoji).click();
+  ok(await until(finished), 'tikken in plaats van slepen werkt niet');
+  await press('Naar huis');
+
+  // Later levels: recall and reading. Unknown words go back to level 1 by the child's own judgement.
+  delete me().words[food.words[0].fr];
+  Object.values(me().words).forEach((x) => { x.level = 3; x.due = 1; });
+  w.renderHome(); await press('🔁');
+  const late = await play(undefined, () => '🔁 Nog niet');
+  ok(late.includes('recall') && late.includes('read'), `geen zeggen of lezen op niveau 3: ${late}`);
+  ok(Object.values(me().words).filter((x) => x.level === 4).length >= 2, 'niveau 4 niet gehaald');
+  ok(Object.values(me().words).every((x) => x.level > 1), '"nog niet" telt als fout');
+  ok(late.length > 4, '"nog niet" komt niet terug');
+  await press('Naar huis');
+
+  // Second lesson mixes in words from the first.
+  tile(second.title).click();
+  await until(() => w.testRun.kind === 'lesson');
+  const old = w.testRun.steps.filter((s) => lessons()[0].words.includes(s.word));
+  ok(old.length === 3, `mix bevat ${old.length} oude woorden`);
+  await press('Stoppen');
+
+  // Every lesson and story can be played to the end.
+  for (const l of lessons()) { w.startLesson(l); await play(); ok(me().lessons[l.id] >= 1, `${l.title} niet af`); }
+  for (const world of worlds().filter((x) => x.story)) {
+    w.renderHome();
+    ok(!tile(world.story.title).disabled, `${world.story.title} blijft dicht`);
+    tile(world.story.title).click();
+    const s = await play((word, right, cards) => cards.find((c) => c !== right));
+    ok(s.length === world.story.lines.length + world.story.questions.length, `${world.story.title}: verkeerd aantal schermen`);
+    ok(me().stories[world.id], `${world.story.title} niet bewaard`);
+  }
+
+  ok(['balloons', 'feed', 'gewoon'].every((g) => games.has(g)), `niet elke spelvorm gezien: ${[...games]}`);
+
+  // Reload: everything is still there, and the players are separate.
+  const before = JSON.stringify(me());
+  await open();
+  ok(/Wie gaat er spelen/.test(text('.stage')), 'vraagt niet wie er speelt');
+  await press('🐼');
+  ok(JSON.stringify(me()) === before, 'voortgang verandert na herladen');
+  await press('Andere speler'); await press('🦊');
+  ok(Object.keys(me().lessons).length === 2, 'spelers lopen door elkaar');
+  let asked = '';
+  w.confirm = (m) => { asked = m; return false; };
+  await press('Instellingen');
+  ok(d.querySelectorAll('.overview').length === 2, 'overzicht niet per kind');
+  ok(d.querySelectorAll('.overview tbody tr').length >= 1 && d.querySelectorAll('.overview tbody tr').length <= 20, 'lastigste woorden ontbreken');
+  await press('Voortgang wissen van Twee');
+  ok(/Twee/.test(asked) && Object.keys(w.eval('store.data.profiles')[1].lessons).length > 0, 'wist zonder bevestiging');
+  w.confirm = () => true;
+  await press('Voortgang wissen van Twee');
+  ok(Object.keys(JSON.parse(localStorage.getItem('cursus-frans-v2')).profiles[1].lessons).length === 0, 'voortgang niet gewist');
+  ok(Object.keys(me().lessons).length === 2, 'wist de verkeerde speler');
+ await press('Deze speler verwijderen');
+  ok(w.eval('store.data.profiles').length === 1, 'speler niet verwijderd');
+  ok(localStorage.getItem('cursus-frans-v1'), 'oude gegevens gewist');
+}
+runAll().catch((e) => failures.push('test kapot: ' + e.stack)).then(() => fetch('/done/flow', { method: 'POST', body: JSON.stringify({ checks, failures }) }));
+</script>

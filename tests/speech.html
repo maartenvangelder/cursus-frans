@@ -1,0 +1,175 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Microfoontest</title>
+<pre id="result">bezig</pre>
+<script>
+// Runs the real app with a fake speech recogniser. Times in the app are shortened 20x.
+const failures = [];
+let checks = 0;
+const ok = (value, text) => { checks++; if (!value) failures.push(text); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await sleep(10); }
+  return false;
+}
+const result = (...texts) => ({ results: [texts.map((transcript) => ({ transcript }))] });
+
+// script(r, attempt) plays one recognition session by calling r.on... handlers.
+async function open(script) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:800px;height:600px';
+  const state = { starts: 0, stops: 0, aborts: 0 };
+  window.install = (w) => {
+    let Fake;
+    if (script) Fake = class {
+      start() { this.live = true; state.starts++; script(this, state.starts); }
+      stop() { state.stops++; if (this.onStop) this.onStop(); }
+      abort() { state.aborts++; this.live = false; }
+      fire(name, event = {}) { if (this.live && this['on' + name]) this['on' + name]({ type: name, ...event }); }
+      end(error) { if (error) this.fire('error', { error }); this.fire('end'); this.live = false; }
+    };
+    Object.defineProperty(w, 'SpeechRecognition', { value: Fake, configurable: true });
+    Object.defineProperty(w, 'webkitSpeechRecognition', { value: undefined, configurable: true });
+  };
+  localStorage.clear();
+  const html = await (await fetch('../index.html')).text();
+  frame.srcdoc = html.replace('<head>', '<head><base href="../"><script>parent.install(window)<\/script>');
+  document.body.append(frame);
+  await new Promise((r) => { frame.onload = r; });
+  const w = frame.contentWindow;
+  if (w.eval('typeof LISTEN') === 'object') w.eval('Object.assign(LISTEN, { window: 400, open: 1000, grace: 125, slow: 250 })');
+  w.spoken = [];
+  w.say = async (text) => { w.spoken.push(text); return { ok: true, log: [] }; };
+  const word = { fr: 'le chat', nl: 'de kat', emoji: '🐱', accept: ['chat'] };
+  const run = { lesson: { id: 'x', title: 'x', words: [word] }, steps: [{ type: 'speak', word }, { type: 'intro', word }], i: 0 };
+  w.renderStep(run);
+  const q = (label) => w.document.querySelector(`[aria-label="${label}"]`);
+  return {
+    w, run, state, q,
+    hint: () => w.document.querySelector('.hint')?.textContent || '',
+    mic: async () => { await until(() => q('Inspreken') && !q('Inspreken').disabled); q('Inspreken').click(); },
+    done: () => run.i === 1,
+    close: () => frame.remove(),
+  };
+}
+async function test(name, script, body) {
+  const a = await open(script);
+  try { await body(a, (v, t) => ok(v, `${name}: ${t}`)); } catch (e) { failures.push(`${name}: ${e.message}`); }
+  a.close();
+}
+const opened = (r) => { r.fire('start'); r.fire('audiostart'); };
+
+async function runAll() {
+  await test('stemkeuze', null, async (a, is) => {
+    const best = (lang, ...list) => {
+      a.w.testVoices = list.map(([name, code, localService = true, voiceURI = name]) => ({ name, lang: code, localService, voiceURI }));
+      return a.w.eval(`voices = testVoices; rankVoices('${lang}').map((v) => v.name)`);
+    };
+    const fr = best('fr', ['Eddy (Frans)', 'fr-FR'], ['Thomas', 'fr-FR'], ['Google français', 'fr-FR', false], ['Audrey (Premium)', 'fr-FR'], ['Amélie (Premium)', 'fr-CA'], ['Anna', 'de-DE']);
+    is(fr.join() === 'Audrey (Premium),Google français,Thomas,Eddy (Frans),Amélie (Premium)', `verkeerde volgorde: ${fr}`);
+    for (const mark of ['Enhanced', 'Verbeterd', 'Natural', 'Neural']) {
+      is(best('nl', ['Google Nederlands', 'nl-NL', false], ['Ellen (Premium)', 'nl-BE'], [`Xander (${mark})`, 'nl_NL'])[0] === `Xander (${mark})`, `${mark} niet eerst`);
+    }
+    is(best('fr', ['Google français', 'fr-FR', false], ['Marie', 'fr-FR', true, 'com.apple.voice.premium.fr-FR.Marie'])[0] === 'Marie', 'kwaliteit in voiceURI genegeerd');
+    is(best('fr').length === 0, 'lege lijst geeft een stem');
+    a.w.eval("voices = [{ name: 'Audrey (Premium)', lang: 'fr-FR', localService: true }]; renderSettings()");
+    is(await until(() => /Audrey \(Premium\)/.test(a.w.document.querySelector('#voice-fr').textContent)), 'gekozen stem niet zichtbaar');
+    is(/geen stem/.test(a.w.document.querySelector('#voice-nl').textContent), 'ontbrekende stem niet gemeld');
+    const stage = a.w.document.querySelector('.stage');
+    is(stage.scrollHeight <= stage.clientHeight || a.w.getComputedStyle(stage).overflowY === 'auto', 'instellingen niet bereikbaar');
+    is(stage.scrollWidth <= stage.clientWidth, 'instellingen te breed');
+  });
+  await test('goed, alleen tussenresultaat', (r) => setTimeout(() => { opened(r); r.fire('speechstart'); r.fire('result', result('le chat')); }, 20),
+    async (a, is) => { await a.mic(); is(await until(a.done), 'gaat niet verder'); is(a.state.aborts > 0, 'microfoon blijft open'); });
+  await test('microfoon opent traag', (r) => setTimeout(() => { opened(r); setTimeout(() => r.fire('result', result('chat')), 300); }, 350),
+    async (a, is) => {
+      await a.mic();
+      is(!/Zeg het maar/.test(a.hint()), 'zegt "zeg het maar" voor de microfoon open is');
+      is(await until(() => /Zeg het maar/.test(a.hint())), 'vraagt nooit om te praten');
+      is(await until(a.done), 'gaat niet verder');
+      is(!a.w.spoken.some((s) => /hoorde niks/.test(s)), 'zegt "ik hoorde niks"');
+    });
+  await test('browser geeft te vroeg op', (r, n) => setTimeout(() => { opened(r); if (n === 1) r.end('no-speech'); else r.fire('result', result('chat')); }, 20),
+    async (a, is) => { await a.mic(); is(await until(a.done), 'gaat niet verder'); is(!a.w.spoken.some((s) => /hoorde niks/.test(s)), 'zegt "ik hoorde niks"'); });
+  await test('geluid maar geen woord', (r) => setTimeout(() => { opened(r); r.fire('soundstart'); r.onStop = () => r.end(); }, 20),
+    async (a, is) => { await a.mic(); is(await until(() => a.w.spoken.some((s) => /verstond het niet/.test(s))), 'geen eerlijke melding'); is(!a.w.spoken.some((s) => /hoorde niks/.test(s)), 'zegt "ik hoorde niks"'); });
+  await test('echte stilte', (r) => setTimeout(() => { opened(r); r.onStop = () => r.end('no-speech'); }, 20),
+    async (a, is) => {
+      await a.mic();
+      is(await until(() => a.w.spoken.some((s) => /hoorde niks/.test(s))), 'meldt stilte niet');
+      is(!a.q('Verder zonder microfoon').hidden, 'geen uitweg');
+      await a.mic(); is(await until(a.done), 'loopt vast na 2 keer');
+      is(a.w.spoken.slice(-2).join() === 'Goed geprobeerd!,le chat', `eindigt niet met compliment en voorbeeld: ${a.w.spoken.slice(-2)}`);
+    });
+  await test('iPhone: start en daarna nooit meer iets', (r) => setTimeout(() => opened(r), 20),
+    async (a, is) => {
+      await a.mic();
+      is(await until(() => a.q('Gezegd!')), 'loopt vast');
+      is(/geen antwoord/.test(a.w.document.querySelector('.note')?.textContent || ''), 'geen uitleg op het scherm');
+      is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'vinkje blijft uit');
+      a.q('Gezegd!').click(); is(await until(a.done), 'gaat niet verder'); await sleep(100); is(a.run.i === 1, 'slaat een scherm over');
+    });
+  await test('iPhone: helemaal geen signaal', () => {},
+    async (a, is) => {
+      await a.mic();
+      is(await until(() => a.q('Verder zonder microfoon') && !a.q('Verder zonder microfoon').hidden, 600), 'geen uitweg tijdens wachten');
+      is(await until(() => a.q('Gezegd!')), 'loopt vast');
+    });
+  for (const error of ['not-allowed', 'service-not-allowed', 'language-not-supported']) {
+    await test(`fout ${error}`, (r) => setTimeout(() => r.end(error), 20), async (a, is) => {
+      await a.mic();
+      is(await until(() => a.q('Gezegd!')), 'geen vinkje als terugval');
+      is(!a.w.spoken.some((s) => /hoorde niks/.test(s)), 'zegt "ik hoorde niks"');
+      is(a.w.eval('store.data.settings.judge') === 'soft', 'zet de microfoon blijvend uit');
+    });
+  }
+  await test('geen internet', (r) => setTimeout(() => { opened(r); r.end('network'); }, 20), async (a, is) => {
+    await a.mic(); is(await until(() => a.w.spoken.some((s) => /even mis/.test(s))), 'geen melding');
+    await a.mic(); is(await until(() => a.q('Gezegd!')), 'geen terugval na twee keer');
+  });
+  await test('start mislukt', () => { throw new Error('kapot'); }, async (a, is) => { await a.mic(); is(await until(() => a.q('Gezegd!')), 'loopt vast'); });
+  await test('luisterknop tijdens inspreken', (r) => setTimeout(() => opened(r), 20), async (a, is) => {
+    await a.mic(); await until(() => /Zeg het maar/.test(a.hint())); a.q('Nog eens luisteren').click();
+    is(await until(() => !a.q('Inspreken').disabled), 'microfoonknop blijft uit');
+  });
+  await test('verkeerd verstaan', (r) => setTimeout(() => { opened(r); r.fire('result', result('<b>ordinateur</b>', 'bonjour')); r.end(); }, 20), async (a, is) => {
+    await a.mic();
+    is(await until(() => a.w.spoken.some((s) => /Bijna/.test(s))), 'geen vriendelijke melding');
+    is(a.w.document.querySelector('.heard').textContent === 'Ik hoorde: <b>ordinateur</b>', 'toont niet wat er gehoord is');
+    is(!a.q('Verder zonder microfoon').hidden, 'geen uitweg');
+    await a.mic(); is(await until(a.done), 'gaat na 2 keer niet verder');
+    is(!a.w.spoken.some((s) => /fout|verkeerd/i.test(s)), 'ontmoedigt');
+  });
+  await test('klinkt hetzelfde, anders geschreven', (r) => setTimeout(() => { opened(r); r.fire('result', result('bonjour', 'ça')); }, 20),
+    async (a, is) => { await a.mic(); is(await until(a.done), 'keurt een klankgenoot af'); is(a.state.starts === 1, 'vraagt het nog een keer'); });
+  for (const [title, says] of [['microfoonmisser', 'ordinateur'], ['goed gezegd', 'le chat']]) {
+    await test(`herhalen, ${title}`, (r) => setTimeout(() => { opened(r); r.fire('result', result(says)); r.end(); }, 20), async (a, is) => {
+      a.w.eval("profile = Progress.newProfile('T', '🐱'); profile.words['le chat'] = { level: 4, due: 1 }");
+      const word = a.w.eval("LESSONS.find((l) => l.id === 'dieren').words[0]");
+      const run = a.w.eval('newRun')('review', [{ type: 'recall', word }, { type: 'intro', word }]);
+      a.w.renderStep(run);
+      await a.mic(); if (says === 'ordinateur') { await until(() => a.q('Inspreken').disabled); await a.mic(); }
+      is(await until(() => run.i === 1), 'gaat niet verder');
+      const { level } = a.w.eval("profile.words['le chat']");
+      is(level === (says === 'ordinateur' ? 4 : 5), `niveau is ${level}`);
+      is(run.steps.length === (says === 'ordinateur' ? 3 : 2), 'komt niet terug als plaatjesvraag');
+    });
+  }
+  await test('beoordelen uit', () => {}, async (a, is) => {
+    a.w.eval("store.data.settings.judge = 'off'"); a.w.renderStep(a.run);
+    is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'geen vinkje');
+    is(!a.w.document.querySelector('.note'), 'meldt een storing');
+    a.w.renderSettings();
+    const select = a.w.document.querySelector('#judge');
+    is(select.value === 'off' && select.options.length === 4, 'instelling klopt niet');
+    select.value = 'strict'; select.onchange({ target: select });
+    is(JSON.parse(a.w.localStorage.getItem('cursus-frans-v2')).settings.judge === 'strict', 'instelling niet bewaard');
+  });
+  await test('niet ondersteund', null, async (a, is) => {
+    is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'geen vinkje');
+    a.q('Gezegd!').click(); is(await until(a.done), 'gaat niet verder');
+  });
+}
+runAll().catch((e) => failures.push('test kapot: ' + e.stack)).then(() => fetch('/done/speech', { method: 'POST', body: JSON.stringify({ checks, failures }) }));
+</script>
