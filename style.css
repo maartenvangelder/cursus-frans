@@ -116,7 +116,7 @@ p.note { margin: 0; }
 .panel input[type=checkbox] { width: 28px; height: 28px; }
 .text-btn { background: #e0f7ff; border-radius: 14px; padding: 10px 18px; min-height: 48px; margin: 0 8px 8px 0; }
 .text-btn.main { background: #b7efc5; font-weight: 800; font-size: 22px; align-self: center; margin: 0; }
-.panel .field { flex-direction: column; align-items: flex-start; gap: 6px; }
+.panel .field { flex-direction: column; align-items: stretch; gap: 6px; }
 .panel input:not([type]) { font: inherit; padding: 10px 14px; border: 2px solid #46597a; border-radius: 12px; width: 100%; user-select: text; }
 .panel fieldset { border: 0; padding: 0; margin: 0; }
 .animals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -135,6 +135,9 @@ button:focus-visible, input:focus-visible { outline: 4px solid #23395b; outline-
 @keyframes shake { 20%,60% { transform: translateX(-12px); } 40%,80% { transform: translateX(12px); } }
 @keyframes pop { 0% { transform: scale(.6); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
 @keyframes fall { to { transform: translateY(115vh) rotate(540deg); } }
+.heard { font-size: 17px; color: #40526f; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.panel select { font: inherit; padding: 10px 14px; min-height: 48px; border: 2px solid #46597a; border-radius: 12px; background: #fff; color: inherit; width: 100%; min-width: 0; }
+select:focus-visible { outline: 4px solid #23395b; outline-offset: 3px; }
 /* Phones: long names wrap, and a sentence with Coco's question keeps the buttons in view. */
 .who, .who-btn { overflow-wrap: anywhere; }
 .profile { max-width: 100%; }

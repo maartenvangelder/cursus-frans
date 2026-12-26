@@ -130,7 +130,8 @@ async function runAll() {
   const late = await play(undefined, () => '🔁 Nog niet');
   ok(late.includes('recall') && late.includes('read'), `geen zeggen of lezen op niveau 3: ${late}`);
   ok(Object.values(me().words).filter((x) => x.level === 4).length >= 2, 'niveau 4 niet gehaald');
-  ok(Object.values(me().words).some((x) => x.level === 1), '"nog niet" zet het woord niet terug');
+  ok(Object.values(me().words).every((x) => x.level > 1), '"nog niet" telt als fout');
+  ok(late.length > 4, '"nog niet" komt niet terug');
   await press('Naar huis');
 
   // Second lesson mixes in words from the first.

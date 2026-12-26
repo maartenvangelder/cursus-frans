@@ -119,7 +119,9 @@ test('oude voortgang: sterren blijven gelijk, voor elk kind, en de oude gegevens
   const old = JSON.stringify({ stars: { a: 3, b: 1, onbekend: 2 }, settings: { mic: false } });
   const s = storage({ [P.LEGACY_KEY]: old });
   const { data, legacy } = P.load(s);
-  assert.equal(data.settings.mic, false);
+  assert.deepEqual(data.settings, { judge: 'off', allOpen: false });
+  assert.equal(P.load(storage()).data.settings.judge, 'soft');
+  assert.equal(P.load(storage({ [P.KEY]: '{"settings":{"judge":"x"}}' })).data.settings.judge, 'soft');
   for (const name of ['Eén', 'Twee']) {
     const p = P.takeOver(P.newProfile(name, '🐱'), legacy, lessons, 100);
     assert.deepEqual(p.lessons, { a: 3, b: 1 });

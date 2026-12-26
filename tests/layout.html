@@ -52,7 +52,7 @@ let checkedContent = false;
 function checkContent(w) {
   checkedContent = true;
   const lessons = w.eval('LESSONS');
-  const matches = w.eval('matches');
+  const matches = w.eval('Matching.matches');
   const seen = new Set();
   const worlds = w.eval('WORLDS');
   const order = worlds.flatMap((x) => x.lessons);
@@ -78,14 +78,14 @@ function checkContent(w) {
       checks++;
       if (!/^[a-zè]+([ -][a-zè]+)*$/.test(x.sound || '')) failures.push(`${x.fr}: uitspraakhulp ontbreekt of heeft vreemde tekens`);
       if (!matches(x, [x.fr])) failures.push(`${x.fr}: herkent zichzelf niet`);
-      for (const y of l.words) if (y !== x && matches(x, [y.fr])) failures.push(`${x.fr}: keurt ook "${y.fr}" goed`);
+      for (const y of l.words) if (y !== x && matches(x, [y.fr], 'soft', l.words)) failures.push(`${x.fr}: keurt ook "${y.fr}" goed`);
     }
   }
 }
 
 // WCAG 2.5.8 asks 24px; our own norm is 44px. Labels count for the inputs inside them.
 function checkTargets(where, doc) {
-  for (const b of doc.querySelectorAll('button, input')) {
+  for (const b of doc.querySelectorAll('button, input, select')) {
     const box = (b.closest('label') || b).getBoundingClientRect();
     if (!box.width) continue;
     checks++;

@@ -174,7 +174,7 @@ function listen({ isGood = () => false, onReady = () => {} } = {}) {
       let error = null;
       recogniser = r;
       r.lang = 'fr-FR';
-      r.maxAlternatives = 5;
+      r.maxAlternatives = 10;
       r.interimResults = true; // a short word often only shows up as an interim result
       r.onstart = () => setTimeout(() => { if (recogniser === r) ready(); }, 1500); // if audiostart never comes
       r.onaudiostart = ready;
@@ -216,7 +216,7 @@ const MIC_REASONS = {
   timeout: 'de browser gaf geen antwoord',
 };
 const micReason = (error) => MIC_REASONS[error] || `spraakherkenning werkt hier niet (${error})`;
-const useMic = () => !!SR && store.data.settings.mic && !mic.off;
+const useMic = () => !!SR && store.data.settings.judge !== 'off' && !mic.off;
 // Returns true when the microphone should be given up on for now.
 function micFailed(error) {
   const temporary = ['network', 'aborted', 'audio-capture'].includes(error);
@@ -225,43 +225,10 @@ function micFailed(error) {
   return true;
 }
 
-const norm = (s) => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-
-function stripArticle(s) {
-  const parts = s.split(' ');
-  if (parts.length > 1 && ['le', 'la', 'les', 'l', 'un', 'une'].includes(parts[0])) return parts.slice(1).join(' ');
-  return s;
-}
-
-function levenshtein(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-  }
-  return d[a.length][b.length];
-}
-const similar = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
-
-// Young children pronounce imperfectly; we're deliberately generous.
+// Does what was heard count for this word? How lenient is a setting for parents.
 function matches(word, heard) {
-  // Phrases that differ in one word ("il y a deux chiens") must contain that word.
-  if (word.strict && !heard.some((h) => norm(h).split(' ').some((w) => word.strict.map(norm).some((x) => w === x || (x.length > 3 && similar(w, x) >= 0.7))))) return false;
-  const full = norm(word.fr);
-  const targets = [full, stripArticle(full), ...(word.accept || []).map(norm)];
-  return heard.some((h) => {
-    const t = norm(h);
-    if (!t) return false;
-    const bare = stripArticle(t); // compare without articles: "le chat" vs "le chien" is not close
-    return targets.some((target) => {
-      if ((' ' + t + ' ').includes(' ' + target + ' ')) return true;
-      if (similar(bare, stripArticle(target)) >= 0.6) return true;
-      return t.split(' ').some((w) => w.length > 1 && similar(w, target) >= 0.7);
-    });
-  });
+  const lesson = LESSONS.find((l) => l.words.includes(word));
+  return Matching.matches(word, heard, store.data.settings.judge, lesson ? lesson.words : []);
 }
 
 // ---------- helpers ----------
@@ -408,15 +375,16 @@ function renderHome() {
 const storyOpen = (world) => world.lessons.every((id) => profile.lessons[id]);
 
 // ---------- settings (for parents) ----------
+const JUDGE = [['soft', 'Soepel (aanbevolen)'], ['normal', 'Normaal'], ['strict', 'Streng'], ['off', 'Uit, zonder microfoon']];
 function renderSettings() {
   clearScreen();
   const panel = el(`<div class="stage"><div class="panel">
       <h1 class="title">Voor ouders</h1>
-      <label><input type="checkbox" id="mic" ${store.data.settings.mic ? 'checked' : ''} ${SR ? '' : 'disabled'}>
-        Microfoon gebruiken bij "zeg het na"</label>
+      <label class="field">Uitspraak beoordelen
+        <select id="judge" ${SR ? '' : 'disabled'}>${JUDGE.map(([value, name]) => `<option value="${value}" ${store.data.settings.judge === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
       <small>${SR
-        ? 'Uit: je kind zegt het hardop en jij tikt op ✅. Handig als de microfoon het niet goed verstaat.'
-        : 'Deze browser kan geen spraak herkennen. Je kind zegt het hardop en jij tikt op ✅.'}
+        ? 'De microfoon verstaat kinderstemmen vaak slecht. Soepel telt alles wat er ongeveer zo klinkt. Bij uit zegt je kind het hardop en tikt op ✅. Een gemiste poging telt nooit als fout.'
+        : 'Deze browser kan geen spraak herkennen. Je kind zegt het hardop en tikt op ✅.'}
         ${mic.off ? `<br><strong>Nu uit: ${micReason(mic.off)}.</strong>` : ''}</small>
       <p>Franse stem: <strong id="voice-fr">...</strong><br>Nederlandse stem: <strong id="voice-nl">...</strong></p>
       <p><small>Klinkt de stem als een computer? Op een iPhone kun je gratis een betere downloaden: Instellingen → Toegankelijkheid →
@@ -436,7 +404,7 @@ function renderSettings() {
       <pre id="report" role="status" style="white-space:pre-wrap;text-align:left"></pre>
       <p><button class="text-btn" id="back">⬅️ Terug</button></p>
     </div></div>`);
-  panel.querySelector('#mic').onchange = (e) => { store.data.settings.mic = e.target.checked; store.save(); mic.off = null; mic.hiccups = 0; };
+  panel.querySelector('#judge').onchange = (e) => { store.data.settings.judge = e.target.value; store.save(); mic.off = null; mic.hiccups = 0; };
   voicesReady().then(() => {
     for (const lang of ['fr', 'nl']) {
       const [best] = rankVoices(lang);
@@ -633,8 +601,11 @@ function stepSpeak(run, word, stage, t) {
   skip.onclick = () => { hush(); if (recall) reveal(); else next(run); };
   row.append(replay, action, skip);
   if (word.ask) stage.append(el(`<div class="bubble"><span class="coco">🐸</span><span><span lang="fr">${word.ask.fr}</span><br><small>${word.ask.nl}</small></span></div>`));
-  stage.append(card, hint, row);
-  if (mic.off && store.data.settings.mic) {
+  // What the browser wrote down, so a parent can tell a poor microphone from a poor pronunciation.
+  const heardLine = el('<div class="heard" lang="fr" hidden></div>');
+  const showHeard = (heard) => { heardLine.hidden = !heard.length; heardLine.textContent = heard.length ? `Ik hoorde: ${heard[0]}` : ''; };
+  stage.append(card, hint, heardLine, row);
+  if (mic.off && store.data.settings.judge !== 'off') {
     const note = el('<div class="note" role="status"></div>');
     note.textContent = `Zonder microfoon: ${micReason(mic.off)}.`;
     stage.append(note);
@@ -646,8 +617,8 @@ function stepSpeak(run, word, stage, t) {
     replay.hidden = false;
   };
 
-  const success = async (first) => {
-    if (recall) { showAnswer(); record(run, word, first); if (!first) comeBack(run, word); }
+  const success = async () => {
+    if (recall) { showAnswer(); record(run, word, true); }
     action.disabled = true;
     replay.disabled = true;
     skip.hidden = true;
@@ -659,7 +630,8 @@ function stepSpeak(run, word, stage, t) {
     await say(hint.textContent.replace(' 🎉', ''), 'nl');
     if (alive(t)) next(run);
   };
-  // Recalling without a microphone: the child hears the answer and judges itself.
+  // Recalling without a microphone: the child hears the answer and judges itself. "Not yet" is no mistake: the word
+  // comes back as a picture question, and that answer counts.
   const reveal = async () => {
     showAnswer();
     action.remove();
@@ -669,7 +641,7 @@ function stepSpeak(run, word, stage, t) {
     const known = el('<button class="text-btn main">👍 Wist ik</button>');
     const unknown = el('<button class="text-btn main">🔁 Nog niet</button>');
     known.onclick = () => { hush(); record(run, word, true); chime(true); next(run); };
-    unknown.onclick = () => { hush(); record(run, word, false); comeBack(run, word); next(run); };
+    unknown.onclick = () => { hush(); comeBack(run, word); next(run); };
     row.append(known, unknown);
     await model();
     if (alive(t)) await say('Had je het goed?', 'nl');
@@ -677,7 +649,7 @@ function stepSpeak(run, word, stage, t) {
 
   const again = () => { action.disabled = false; hint.textContent = 'Druk op de microfoon 🎤'; };
   if (!withMic) {
-    action.onclick = () => (recall ? (hush(), reveal()) : success(true));
+    action.onclick = () => (recall ? (hush(), reveal()) : success());
   } else {
     action.onclick = async () => {
       hush();
@@ -696,7 +668,8 @@ function stepSpeak(run, word, stage, t) {
       if (!alive(t) || !action.isConnected) return;
       action.classList.remove('listening');
       if (cancelled) return again();
-      if (matches(word, heard)) return success(tries === 0);
+      showHeard(heard);
+      if (matches(word, heard)) return success();
       if (error) {
         if (micFailed(error)) {
           hint.textContent = 'De microfoon doet het niet';
@@ -711,18 +684,21 @@ function stepSpeak(run, word, stage, t) {
         return;
       }
       tries++;
-      chime(false);
-      if (tries >= (recall ? 2 : 3)) {
-        // Never get stuck, and never lower a level because the recogniser did not understand a child.
-        if (recall) return reveal();
+      if (tries >= 2) {
+        // Twice is enough: the recogniser is the weak link, not the child. Hear it once more and go on; nothing counts as wrong.
+        action.disabled = true;
+        skip.hidden = true;
         hint.textContent = 'Goed geprobeerd! 👍';
+        if (recall) { showAnswer(); comeBack(run, word); }
         await say('Goed geprobeerd!', 'nl');
+        if (!alive(t)) return;
+        await model();
         if (alive(t)) next(run);
         return;
       }
       skip.hidden = false;
       // Only claim silence when there really was silence.
-      const [text, spoken] = heard.length ? ['Bijna! Nog een keer 🙂', recall ? 'Bijna! Probeer nog een keer.' : 'Bijna! Luister nog een keer.']
+      const [text, spoken] = heard.length ? ['Bijna! Nog één keer 🙂', recall ? 'Bijna! Probeer nog één keer.' : 'Bijna! Luister nog één keer.']
         : sound ? ['Ik verstond het niet goed. Nog een keer 🙂', 'Ik verstond het niet goed. Nog een keer.']
           : ['Ik hoorde niks. Iets harder? 🙂', 'Ik hoorde niks. Zeg het wat harder.'];
       hint.textContent = text;

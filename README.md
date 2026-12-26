@@ -29,7 +29,7 @@ node tests/run.js
 
 Dit draait vier tests tegelijk (een los: `node tests/run.js flow`):
 
-- `progress`: de herhaallogica, sterren, spelers en het overnemen van oude voortgang.
+- `logica`: herhalen, sterren, spelers, het overnemen van oude voortgang, en wat telt als goed uitgesproken.
 - `layout`: elk scherm op acht schermmaten: past alles, zijn knoppen minstens 44 px, en klopt de inhoud van `lessons.js`.
 - `speech`: alles wat er met de microfoon mis kan gaan, en de keuze van de stem.
 - `flow`: speelt elke les, een herhaalronde en elk verhaal van begin tot eind.
@@ -40,6 +40,7 @@ Verander je een bestand, verhoog dan `?v=` in `index.html` en `sw.js`, zodat bro
 ## Techniek
 
 - `lessons.js`: de inhoud: woorden, zinnetjes, werelden en verhalen.
+- `matching.js`: beoordeelt of de uitspraak goed genoeg klinkt.
 - `progress.js`: niveaus, planning, sterren en spelers, zonder scherm of geluid.
 - `app.js`: de schermen, spraak (Web Speech API) en de soepele controle van de uitspraak.
 - Spraak gaat via de stemmen van de browser zelf. De spraakherkenning van Chrome stuurt het geluid naar Google.

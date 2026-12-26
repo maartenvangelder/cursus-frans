@@ -24,7 +24,7 @@ const LESSONS = [
     words: [
       { fr: 'oui', sound: 'wie', nl: 'ja', emoji: '👍', accept: ['ouais', 'we'] },
       { fr: 'non', sound: 'non', nl: 'nee', emoji: '👎', accept: ['nom', 'nan'] },
-      { fr: 'ça va', sound: 'sa va', nl: 'het gaat goed', emoji: '🙂', accept: ['sava', 'sa va'] },
+      { fr: 'ça va', sound: 'sa va', nl: 'het gaat goed', emoji: '🙂', accept: ['sava', 'ca va'] },
       { fr: "je m'appelle", sound: 'zjuh ma-pel', nl: 'ik heet', emoji: '🏷️', accept: ['je mappelle', 'appelle'] },
       { fr: "s'il te plaît", sound: 'siel tuh plè', nl: 'alsjeblieft', emoji: '🙏', accept: ["s'il vous plaît", 'il te plaît'] },
     ],

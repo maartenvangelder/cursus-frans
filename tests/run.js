@@ -14,9 +14,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-test-'));
 const pages = ['layout', 'speech', 'flow'].filter((p) => !process.argv[2] || p === process.argv[2]);
 const done = new Set();
-const logic = spawnSync(process.execPath, ['--test', path.join(__dirname, 'progress.test.js')], { encoding: 'utf8' });
-if (logic.status !== 0) console.log(logic.stdout);
-console.log(`progress: ${logic.status === 0 ? 'geslaagd' : 'FOUT'}`);
+const logic = spawnSync(process.execPath, ['--test', ...['progress', 'matching'].map((n) => path.join(__dirname, `${n}.test.js`))], { encoding: 'utf8' });
+if (logic.status !== 0) console.log(logic.stdout.split('\n').filter((l) => /^not ok|^  error:|^# (pass|fail)/.test(l)).join('\n'));
+console.log(`logica: ${logic.status === 0 ? 'geslaagd' : 'FOUT'}`);
 let failed = logic.status !== 0;
 const browsers = [];
 function finish(code) {

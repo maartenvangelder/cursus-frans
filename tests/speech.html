@@ -99,8 +99,8 @@ async function runAll() {
       await a.mic();
       is(await until(() => a.w.spoken.some((s) => /hoorde niks/.test(s))), 'meldt stilte niet');
       is(!a.q('Verder zonder microfoon').hidden, 'geen uitweg');
-      await a.mic(); await until(() => a.w.spoken.filter((s) => /hoorde niks/.test(s)).length === 2);
-      await a.mic(); is(await until(a.done), 'loopt vast na 3 keer');
+      await a.mic(); is(await until(a.done), 'loopt vast na 2 keer');
+      is(a.w.spoken.slice(-2).join() === 'Goed geprobeerd!,le chat', `eindigt niet met compliment en voorbeeld: ${a.w.spoken.slice(-2)}`);
     });
   await test('iPhone: start en daarna nooit meer iets', (r) => setTimeout(() => opened(r), 20),
     async (a, is) => {
@@ -121,7 +121,7 @@ async function runAll() {
       await a.mic();
       is(await until(() => a.q('Gezegd!')), 'geen vinkje als terugval');
       is(!a.w.spoken.some((s) => /hoorde niks/.test(s)), 'zegt "ik hoorde niks"');
-      is(a.w.eval('store.data.settings.mic') === true, 'zet de microfoon blijvend uit');
+      is(a.w.eval('store.data.settings.judge') === 'soft', 'zet de microfoon blijvend uit');
     });
   }
   await test('geen internet', (r) => setTimeout(() => { opened(r); r.end('network'); }, 20), async (a, is) => {
@@ -132,6 +132,39 @@ async function runAll() {
   await test('luisterknop tijdens inspreken', (r) => setTimeout(() => opened(r), 20), async (a, is) => {
     await a.mic(); await until(() => /Zeg het maar/.test(a.hint())); a.q('Nog eens luisteren').click();
     is(await until(() => !a.q('Inspreken').disabled), 'microfoonknop blijft uit');
+  });
+  await test('verkeerd verstaan', (r) => setTimeout(() => { opened(r); r.fire('result', result('<b>ordinateur</b>', 'bonjour')); r.end(); }, 20), async (a, is) => {
+    await a.mic();
+    is(await until(() => a.w.spoken.some((s) => /Bijna/.test(s))), 'geen vriendelijke melding');
+    is(a.w.document.querySelector('.heard').textContent === 'Ik hoorde: <b>ordinateur</b>', 'toont niet wat er gehoord is');
+    is(!a.q('Verder zonder microfoon').hidden, 'geen uitweg');
+    await a.mic(); is(await until(a.done), 'gaat na 2 keer niet verder');
+    is(!a.w.spoken.some((s) => /fout|verkeerd/i.test(s)), 'ontmoedigt');
+  });
+  await test('klinkt hetzelfde, anders geschreven', (r) => setTimeout(() => { opened(r); r.fire('result', result('bonjour', 'ça')); }, 20),
+    async (a, is) => { await a.mic(); is(await until(a.done), 'keurt een klankgenoot af'); is(a.state.starts === 1, 'vraagt het nog een keer'); });
+  for (const [title, says] of [['microfoonmisser', 'ordinateur'], ['goed gezegd', 'le chat']]) {
+    await test(`herhalen, ${title}`, (r) => setTimeout(() => { opened(r); r.fire('result', result(says)); r.end(); }, 20), async (a, is) => {
+      a.w.eval("profile = Progress.newProfile('T', '🐱'); profile.words['le chat'] = { level: 4, due: 1 }");
+      const word = a.w.eval("LESSONS.find((l) => l.id === 'dieren').words[0]");
+      const run = a.w.eval('newRun')('review', [{ type: 'recall', word }, { type: 'intro', word }]);
+      a.w.renderStep(run);
+      await a.mic(); if (says === 'ordinateur') { await until(() => a.q('Inspreken').disabled); await a.mic(); }
+      is(await until(() => run.i === 1), 'gaat niet verder');
+      const { level } = a.w.eval("profile.words['le chat']");
+      is(level === (says === 'ordinateur' ? 4 : 5), `niveau is ${level}`);
+      is(run.steps.length === (says === 'ordinateur' ? 3 : 2), 'komt niet terug als plaatjesvraag');
+    });
+  }
+  await test('beoordelen uit', () => {}, async (a, is) => {
+    a.w.eval("store.data.settings.judge = 'off'"); a.w.renderStep(a.run);
+    is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'geen vinkje');
+    is(!a.w.document.querySelector('.note'), 'meldt een storing');
+    a.w.renderSettings();
+    const select = a.w.document.querySelector('#judge');
+    is(select.value === 'off' && select.options.length === 4, 'instelling klopt niet');
+    select.value = 'strict'; select.onchange({ target: select });
+    is(JSON.parse(a.w.localStorage.getItem('cursus-frans-v2')).settings.judge === 'strict', 'instelling niet bewaard');
   });
   await test('niet ondersteund', null, async (a, is) => {
     is(await until(() => a.q('Gezegd!') && !a.q('Gezegd!').disabled), 'geen vinkje');

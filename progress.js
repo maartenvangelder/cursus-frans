@@ -98,7 +98,9 @@ const Progress = (() => {
     let old = null;
     try { raw = parse(storage.getItem(KEY)); old = parse(storage.getItem(LEGACY_KEY)); } catch (e) { /* storage blocked */ }
     const data = raw || {};
-    data.settings = { mic: true, allOpen: false, ...(raw ? raw.settings : { mic: old?.settings?.mic ?? true }) };
+    const { mic, ...settings } = (raw || old)?.settings || {}; // mic was an on/off setting before judge
+    data.settings = { judge: mic === false ? 'off' : 'soft', allOpen: false, ...settings };
+    if (!['soft', 'normal', 'strict', 'off'].includes(data.settings.judge)) data.settings.judge = 'soft';
     data.profiles = (Array.isArray(data.profiles) ? data.profiles : []).filter((p) => p && p.id && p.name)
       .map((p) => ({ ...newProfile(p.name, p.animal), ...p }));
     const legacy = old && Object.values(old.stars || {}).some((n) => n > 0) ? old : null;

@@ -34,8 +34,11 @@ Elk woord heeft per kind een niveau van 0 (nieuw) tot 5.
 - **Goed** is een niveau omhoog, maar alleen als het woord aan de beurt was. Tien keer achter elkaar oefenen is geen onthouden.
 - **Fout** is terug naar niveau 1. Het woord komt in dezelfde ronde nog eens langs.
 - Alleen het eerste antwoord op een woord telt in een ronde.
-- **De spraakherkenning verlaagt nooit een niveau.** Die verstaat kinderen vaak slecht. Lukt het twee keer niet, dan hoort het kind
-  het antwoord en zegt het zelf of het klopte.
+- **De microfoon telt nooit als fout.** Spraakherkenning verstaat kinderstemmen en korte woorden slecht. Alleen fouten bij herkennen
+  en kiezen verlagen een niveau. Na hooguit twee pogingen volgt "Goed geprobeerd!", klinkt het woord nog een keer en gaat de les door.
+  De app laat zien wat ze hoorde, zodat een ouder merkt of het aan de microfoon ligt.
+- **Soepel beoordelen** is de standaard: de app vergelijkt klanken in plaats van letters (`matching.js`) en één passend alternatief is
+  genoeg. Alleen een ander woord uit dezelfde les telt niet. Ouders kunnen het strenger zetten, of uit.
 - **Herhalen met Coco** geeft 8 tot 12 vragen (minder als er nog geen 8 woorden geleerd zijn): eerst wat aan de beurt is, aangevuld met
   de zwakste woorden. Niveau 1 is luisteren, vanaf niveau 2 komt zelf zeggen erbij en vanaf niveau 3 lezen.
 
