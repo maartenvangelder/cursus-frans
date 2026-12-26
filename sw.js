@@ -1,6 +1,6 @@
 // Network first, fall back to cache: always fresh when online, still works offline.
-const CACHE = 'cursus-frans-v2';
-const FILES = ['./', 'index.html', 'style.css?v=2', 'progress.js?v=2', 'lessons.js?v=2', 'app.js?v=2', 'manifest.json', 'icon.svg'];
+const CACHE = 'cursus-frans-v3';
+const FILES = ['./', 'index.html', 'style.css?v=3', 'progress.js?v=3', 'lessons.js?v=3', 'app.js?v=3', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))));
 self.addEventListener('fetch', (e) => {

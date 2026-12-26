@@ -664,6 +664,7 @@ function stepSpeak(run, word, stage, t) {
     showAnswer();
     action.remove();
     skip.remove();
+    stage.querySelector('.note')?.remove();
     hint.textContent = 'Luister. Had je het goed?';
     const known = el('<button class="text-btn main">👍 Wist ik</button>');
     const unknown = el('<button class="text-btn main">🔁 Nog niet</button>');

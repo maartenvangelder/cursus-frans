@@ -142,6 +142,8 @@ button:focus-visible, input:focus-visible { outline: 4px solid #23395b; outline-
 @media (max-width: 480px) {
   .home-header { padding: 10px 12px; }
   .home-header .brand { flex-wrap: wrap; }
+  .home-header h1 { font-size: 18px; }
+  .home-header .mascot { font-size: 34px; min-width: 44px; min-height: 44px; }
   .who-btn { font-size: 17px; padding: 6px 12px; max-width: calc(100vw - 120px); }
   .home { padding: 0 14px 24px; }
   .animals { gap: 2px; }
