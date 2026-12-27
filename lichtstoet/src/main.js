@@ -128,19 +128,33 @@
 
   function menu() {
     setPaused(true);
-    $('levels').replaceChildren(...LEVELS.map((l, i) => {
+    const blocks = [];
+    let list = null;
+    const upNext = LEVELS.findIndex((_, i) => !saved[i]);
+    LEVELS.forEach((l, i) => {
+      if (l.chapter) {
+        const section = document.createElement('section'), title = document.createElement('h3');
+        list = document.createElement('ol'); list.className = 'levels'; list.start = i + 1;
+        title.id = `chapter${i}`; title.textContent = l.chapter;
+        section.setAttribute('aria-labelledby', title.id);
+        section.append(title, list); blocks.push(section);
+      }
       const li = document.createElement('li'), b = document.createElement('button'), best = saved[i];
       b.type = 'button'; b.className = `level ${l.theme}`;
       b.innerHTML = '<span class="num"></span><span class="lname"></span><span class="best"></span>';
       b.children[0].textContent = i + 1; b.children[1].textContent = l.name;
       b.children[2].textContent = best ? `${best} van ${l.count} thuis` : `${l.count} lampionnen`;
       b.classList.toggle('done', !!best);
+      b.autofocus = i === Math.max(0, upNext);
       b.addEventListener('click', () => { audio.start(); $('menu').close(); load(i); canvas.focus({ preventScroll: true }); });
-      li.append(b);
-      return li;
-    }));
+      li.append(b); list.append(li);
+    });
+    $('levels').replaceChildren(...blocks);
+    const done = LEVELS.filter((_, i) => saved[i]).length;
+    $('progress').textContent = done ? `${done} van de ${LEVELS.length} levels gehaald` : `${LEVELS.length} levels in ${blocks.length} hoofdstukken`;
     $('close').hidden = !started;
     if (!$('menu').open) $('menu').showModal();
+    $('levels').querySelector('[autofocus]').scrollIntoView({ block: 'center' });
   }
   let started = false;
   $('menu').addEventListener('close', () => { started = true; });
@@ -221,7 +235,7 @@
     hud();
     if (sim.finished && !ended) finish();
   }
-  load(0); menu();
+  load(Math.max(0, LEVELS.findIndex((_, i) => !saved[i]))); menu();
   requestAnimationFrame((t) => { last = t; frame(t); });
   root.LS.debug = { get sim() { return sim; }, load, view, setPaused };
 })(globalThis);

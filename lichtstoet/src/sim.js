@@ -21,6 +21,19 @@
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r;
   }
 
+  /* Exact signed distance to a closed outline [[x,y],...]. */
+  function outlineDistance(px, py, pts) {
+    let best = Infinity, inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[j], ex = bx - ax, ey = by - ay, wx = px - ax, wy = py - ay;
+      const t = Math.min(1, Math.max(0, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)));
+      const dx = wx - ex * t, dy = wy - ey * t;
+      best = Math.min(best, dx * dx + dy * dy);
+      if ((ay > py) !== (by > py) && px < (ex * (py - ay)) / ey + ax) inside = !inside;
+    }
+    return inside ? -Math.sqrt(best) : Math.sqrt(best);
+  }
+
   /* Signed distance grid (negative = solid), with gentle bumps so nothing looks ruler-straight. */
   function buildField(shapes, width, wobble) {
     const cols = Math.ceil(width / CELL) + 2, rows = H / CELL + 2;
@@ -29,7 +42,7 @@
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const x = c * CELL, y = r * CELL;
         let d = 999;
-        for (const s of shapes) d = Math.min(d, boxDistance(x, y, s));
+        for (const s of shapes) d = Math.min(d, s[0] === 'p' ? outlineDistance(x, y, s[1]) : boxDistance(x, y, s));
         d += wobble * (Math.sin(x * 0.021 + y * 0.013) * 1.6 + Math.sin(x * 0.057 - y * 0.041 + 2) * 0.9 + Math.sin(y * 0.09 + x * 0.004) * 0.6);
         data[r * cols + c] = d;
       }

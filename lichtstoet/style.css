@@ -43,7 +43,9 @@ dialog::backdrop { background: rgba(10, 9, 30, .62); }
 .wordmark span:nth-child(5n+1) { --c: #ffae4d; } .wordmark span:nth-child(5n+2) { --c: #ff937a; margin-top: 7px; } .wordmark span:nth-child(5n+3) { --c: #f6d25a; margin-top: 11px; }
 .wordmark span:nth-child(5n+4) { --c: #f79dbf; margin-top: 7px; } .wordmark span:nth-child(5n) { --c: #aedd84; }
 .intro { text-align: center; margin: 22px auto 20px; max-width: 54ch; }
-#levels { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 10px; }
+#levels h3 { margin: 22px 0 10px; font-size: 1.1rem; }
+#progress { text-align: center; margin: 0; }
+.levels { margin: 0; list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 10px; }
 .level { width: 100%; height: 100%; text-align: left; display: grid; grid-template-columns: 40px 1fr; column-gap: 10px; padding: 11px 12px; }
 .num { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 38px; height: 40px; border-radius: 46%; background: #0f0f24; border: 1px solid var(--line); }
 .level.done .num { background: var(--lamp); color: var(--ink); border-color: var(--lamp); }

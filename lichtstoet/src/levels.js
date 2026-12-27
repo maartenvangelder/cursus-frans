@@ -1,5 +1,6 @@
 /* Level data for Lichtstoet. World height is always 720 units.
-   Shapes: b = rounded box [x0,y0,x1,y1,radius], s = slope capsule [x0,y0,x1,y1,thickness] */
+   Shapes: b = rounded box [x0,y0,x1,y1,radius], p = closed outline [[x,y],...].
+   These seven are drawn by hand; levels-more.js adds fifty that are composed from a route. */
 (function (root) {
   const LEVELS = [
     {

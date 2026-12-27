@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 require('../src/levels.js');
 require('../src/sim.js');
+require('../src/compose.js');
+require('../src/levels-more.js');
 const { LEVELS, Sim } = globalThis.LS;
 
 function play(level) {
@@ -14,10 +16,10 @@ function play(level) {
       if (!rule) break;
       const next = rule.all ? todo.filter((r) => r.all) : [rule];
       for (const r of next) {
-        if (w.gone || r.done.has(w.id) || w.id < (r.after || 0)) continue;
+        if (w.gone || r.done.has(w.id) || w.id < (r.after || 0) || (r.who !== undefined && w.id !== r.who)) continue;
         if (r.quiet && sim.walkers.some((b) => b.state === 'build')) continue;
-        if (w.x < r.x[0] || w.x > r.x[1] || w.y < r.y[0] || w.y > r.y[1] || w.state !== 'walk' || w.dir < 0) continue;
-        const ok = r.skill === 'release' ? sim.assign(named[r.of], 'blocker') : sim.assign(w.id, r.skill);
+        if (w.x < r.x[0] || w.x > r.x[1] || w.y < r.y[0] || w.y > r.y[1] || w.state !== 'walk' || w.dir !== (r.dir || 1)) continue;
+        const ok = r.skill === 'mark' ? true : r.skill === 'release' ? sim.assign(named[r.of], 'blocker') : sim.assign(w.id, r.skill);
         if (!ok) continue;
         if (r.id) named[r.id] = w.id;
         trace.push(`${sim.tick}:${r.skill}#${w.id}@${w.x | 0},${w.y | 0}`);
