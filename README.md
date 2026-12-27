@@ -38,6 +38,12 @@ Dit draait vier tests tegelijk (een los: `node tests/run.js flow`):
 Draai de tests na elke wijziging. Staat Chrome op een andere plek, geef die dan mee met `CHROME=/pad/naar/chrome`.
 Verander je een bestand, verhoog dan `?v=` in `index.html` en `sw.js`, zodat browsers niet oud en nieuw mengen.
 
+## Lichtstoet
+
+In [lichtstoet/](lichtstoet/) staat een los puzzelspel dat met deze repo meelift naar GitHub Pages:
+<https://maartenvangelder.github.io/cursus-frans/lichtstoet/>. Het deelt geen code of voortgang met de Franse app.
+De tests draai je met `node --test lichtstoet/tests/sim.test.js`.
+
 ## Techniek
 
 - `lessons.js`: de inhoud: woorden, zinnetjes, werelden en verhalen.
