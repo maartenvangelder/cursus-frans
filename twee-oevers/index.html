@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Twee Oevers</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312305a'/%3E%3Cpath d='M3 22h26M5 22c4-11 18-11 22 0M12 22v-7M20 22v-7' fill='none' stroke='%23ffc247' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=1">
+<script type="module" src="src/main.js?v=1"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-look" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-road" viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></symbol>
+  <symbol id="i-work" viewBox="0 0 24 24"><path d="M3 20V10l6 4v-4l6 4V4h5v16ZM8 17h2M13 17h2"/></symbol>
+  <symbol id="i-field" viewBox="0 0 24 24"><path d="M12 21v-9M12 12c-4 0-5-3-5-8l2.5 2L12 3l2.5 3L17 4c0 5-1 8-5 8ZM12 20c-1-4-4-5-7-5 0 3 3 5 7 5ZM12 20c1-4 4-5 7-5 0 3-3 5-7 5Z"/></symbol>
+  <symbol id="i-turbine" viewBox="0 0 24 24"><path d="M12 10v11M9 21h6M12 9V2M12 9l6 4M12 9l-6 4"/><circle cx="12" cy="9" r="1.5"/></symbol>
+  <symbol id="i-park" viewBox="0 0 24 24"><path d="M12 21v-7M12 3a5 5 0 0 0-4.5 7.2A3.5 3.5 0 0 0 9 17h6a3.5 3.5 0 0 0 1.5-6.8A5 5 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-school" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5ZM6 11.5V17c3 2.5 9 2.5 12 0v-5.5M22 9v6"/></symbol>
+  <symbol id="i-dike" viewBox="0 0 24 24"><path d="M2 14 8 6h8l6 8ZM2 18c2-1.5 3 1.5 5 0s3 1.5 5 0 3 1.5 5 0 3 1.5 5 0"/></symbol>
+  <symbol id="i-remove" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="i-point" viewBox="0 0 24 24"><path d="M12 21s7-6.5 7-11.5a7 7 0 0 0-14 0C5 14.5 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2"/></symbol>
+</svg>
+
+<header id="top" hidden>
+  <section class="city" aria-label="Jouw stad">
+    <h1 id="cityName">Twee Oevers</h1>
+    <dl>
+      <div><dt>Inwoners</dt><dd id="people">0</dd></div>
+      <div><dt>Geld</dt><dd><span id="money">€0</span> <small id="income"></small></dd></div>
+      <div class="need" id="powerBox"><dt>Stroom</dt><dd id="power">0/0</dd></div>
+      <div class="need" id="foodBox"><dt>Eten</dt><dd id="food">0/0</dd></div>
+      <div class="need" id="workBox"><dt>Werk</dt><dd id="work">0/0</dd></div>
+      <div><dt>Blij</dt><dd id="happy">0%</dd></div>
+    </dl>
+  </section>
+  <section class="mate" aria-label="Overkant">
+    <h2 id="mateName">Overkant</h2>
+    <p><span id="matePeople">0</span> inwoners</p>
+    <p id="linkState"></p>
+  </section>
+  <nav aria-label="Spel">
+    <button type="button" id="together" aria-expanded="false" aria-controls="panel">Samen</button>
+    <button type="button" id="switch" hidden>Naar overkant</button>
+    <button type="button" id="pause">Pauze</button>
+    <button type="button" id="menuButton">Menu</button>
+  </nav>
+</header>
+
+<main>
+  <canvas id="stage" tabindex="0" role="application" aria-label="Kaart. Pijltjes verplaatsen het vakje, Enter bouwt, plus en min zoomen, Q en E draaien." aria-describedby="status"></canvas>
+  <aside id="panel" hidden aria-label="Samen bouwen">
+    <div class="panelHead"><h2>Samen</h2><button type="button" id="panelClose">Sluiten</button></div>
+    <h3>Doelen</h3><ol id="goals"></ol>
+    <h3>Grote bouwwerken</h3><p>Een bouwwerk werkt pas als jullie allebei je helft betalen.</p><ul id="projects"></ul>
+    <h3>Geld naar de overkant</h3>
+    <div class="row"><button type="button" data-gift="100">Stuur €100</button><button type="button" data-gift="500">Stuur €500</button></div>
+  </aside>
+  <div id="camera" role="group" aria-label="Camera">
+    <button type="button" data-cam="in" aria-label="Dichterbij">+</button><button type="button" data-cam="out" aria-label="Verder weg">−</button>
+    <button type="button" data-cam="left" aria-label="Draai naar links">↺</button><button type="button" data-cam="right" aria-label="Draai naar rechts">↻</button>
+  </div>
+  <div id="news" role="status"></div>
+</main>
+
+<footer id="bottom" hidden>
+  <p id="status" role="status"></p>
+  <div id="tools" role="toolbar" aria-label="Bouwen" aria-controls="stage"></div>
+</footer>
+
+<dialog id="menu" aria-labelledby="menuTitle">
+  <h2 id="menuTitle">Twee Oevers</h2>
+  <p>Bouw samen aan één rivier. In het noorden groeit het eten goed, in het zuiden waait het hard. Jullie hebben elkaar dus nodig.</p>
+  <div class="stack">
+    <button type="button" id="resume" class="main" hidden>Terug naar het spel</button>
+    <button type="button" id="startTogether" class="main">Nieuw spel met zijn tweeën</button>
+    <button type="button" id="loadTogether" hidden></button>
+    <button type="button" id="startSolo">Alleen spelen, met beide oevers</button>
+    <button type="button" id="loadSolo" hidden></button>
+    <button type="button" id="inviteAgain" hidden>Medespeler uitnodigen</button>
+    <button type="button" id="sound">Geluid</button>
+  </div>
+  <p>Heb je een uitnodiging gekregen? Open dan de link die je medespeler stuurde.</p>
+  <details><summary>Zo speel je</summary>
+    <ul>
+      <li>Bouw eerst een windmolen en een akker. Zet daarna huizen en bedrijven direct naast een weg.</li>
+      <li>Huizen worden groter met een park in de buurt, en nog groter met een school.</li>
+      <li>Kies Weg, Dijk of Akker en sleep over de kaart om een hele rij te bouwen.</li>
+      <li>Verschuif de kaart met één vinger of de muis. Zoomen en draaien gaat met twee vingers, of met het muiswiel en de rechtermuisknop.</li>
+      <li>Bij storm loopt het water het land op. Een gesloten rij dijken houdt het tegen.</li>
+      <li>Met het gereedschap Aanwijzen laat je je medespeler een plek zien.</li>
+    </ul>
+  </details>
+  <p><a href="../">Naar Frans met Coco</a> · <a href="../lichtstoet/">Naar Lichtstoet</a></p>
+</dialog>
+
+<dialog id="create" aria-labelledby="createTitle">
+  <form method="dialog" id="createForm">
+    <h2 id="createTitle">Nieuw spel</h2>
+    <label for="nameInput">Naam van je stad</label>
+    <input id="nameInput" maxlength="18" autocomplete="off" required>
+    <fieldset><legend>Kies je oever</legend>
+      <label class="choice"><input type="radio" name="bank" value="0" checked><span><b>Noord: de polder</b> Akkers geven dubbel eten. Het land ligt laag, dus let op het water.</span></label>
+      <label class="choice"><input type="radio" name="bank" value="1"><span><b>Zuid: de heuvels</b> Windmolens geven bijna dubbel stroom. Het land ligt hoger.</span></label>
+    </fieldset>
+    <p id="createWarning" hidden></p>
+    <div class="row"><button class="main" value="ok">Beginnen</button><button value="" formnovalidate>Terug</button></div>
+  </form>
+</dialog>
+
+<dialog id="invite" aria-labelledby="inviteTitle">
+  <h2 id="inviteTitle">Nodig je medespeler uit</h2>
+  <ol>
+    <li>Stuur deze link naar het andere apparaat. <div class="row"><button type="button" class="main" id="shareInvite" aria-disabled="true">Link delen</button><button type="button" id="copyInvite" aria-disabled="true">Link kopiëren</button></div></li>
+    <li>Je krijgt een antwoord terug. Open die link op dit apparaat, of plak hem hier. <label for="answerInput">Antwoord</label><input id="answerInput" autocomplete="off" spellcheck="false"><div class="row"><button type="button" id="acceptAnswer">Verbinden</button></div></li>
+  </ol>
+  <p id="inviteState" role="status">De link wordt gemaakt…</p>
+  <p class="small">Laat dit tabblad open. De link werkt één keer. Jullie apparaten verbinden rechtstreeks met elkaar. Een server van Cloudflare helpt ze elkaar te vinden en ziet daarbij je IP-adres.</p>
+  <button type="button" id="inviteClose">Alvast bouwen</button>
+</dialog>
+
+<dialog id="join" aria-labelledby="joinTitle">
+  <h2 id="joinTitle">Meedoen</h2>
+  <div id="joinStart"><p>Je bent uitgenodigd voor een spel met zijn tweeën.</p>
+    <label for="joinName">Naam van je stad</label><input id="joinName" maxlength="18" autocomplete="off">
+    <div class="row"><button type="button" class="main" id="joinGo">Meedoen</button></div></div>
+  <div id="joinAnswer" hidden><p>Stuur dit antwoord terug naar je medespeler. Zodra die het opent, begint het spel.</p>
+    <div class="row"><button type="button" class="main" id="shareAnswer">Antwoord delen</button><button type="button" id="copyAnswer">Antwoord kopiëren</button></div></div>
+  <p id="joinState" role="status"></p>
+  <p class="small">Laat dit tabblad open. Jullie apparaten verbinden rechtstreeks met elkaar. Een server van Cloudflare helpt ze elkaar te vinden en ziet daarbij je IP-adres.</p>
+</dialog>
+<noscript>Dit spel heeft JavaScript nodig.</noscript>
+</body>
+</html>
