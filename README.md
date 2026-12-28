@@ -44,6 +44,12 @@ In [lichtstoet/](lichtstoet/) staat een los puzzelspel dat met deze repo meelift
 <https://maartenvangelder.github.io/cursus-frans/lichtstoet/>. Het deelt geen code of voortgang met de Franse app.
 De tests draai je met `node --test lichtstoet/tests/sim.test.js`.
 
+## Twee Oevers
+
+In [twee-oevers/](twee-oevers/) staat een stedenbouwspel voor twee spelers op twee apparaten, met een eigen
+[README](twee-oevers/README.md). Het deelt geen code of voortgang met de Franse app.
+De tests draai je met `node --test twee-oevers/tests/sim.test.js`.
+
 ## Techniek
 
 - `lessons.js`: de inhoud: woorden, zinnetjes, werelden en verhalen.
